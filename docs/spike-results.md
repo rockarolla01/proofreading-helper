@@ -11,7 +11,7 @@ Spike code: `spike/` (throwaway, not production code). How to re-run: see [§6](
 |---|---|
 | pdf.js on the 590 MB scan PDF | **Go**, using the **IPC range transport** (`PDFDataRangeTransport`). Opens in ~150 ms, renders a page in 25–130 ms, reads only what it needs (35 MB for 12 pages). The custom-protocol path is **not viable** (§1.2). |
 | Memory | Plateaus at ~700–740 MB in the renderer **only if `page.cleanup()` is called** for pages left behind; otherwise it grows ~10 MB per page read. The GPU process swings 0.9–2 GB (one new canvas per render) — Phase 5 must reuse canvases (§1.4). |
-| `beforeinput` editing | **Go.** 22/22 automated checks pass in real Electron: typing, deletion, selection replacement, boundary rules, page anchors, links, escaping, Cyrillic, paste, undo/redo, Ctrl+I/B, and simulated IME/dead-key composition. No unexpected DOM mutations (§2). Manual check with real keyboard layouts still to do (§2.3). |
+| `beforeinput` editing | **Go.** 26/26 automated checks pass in real Electron: typing, deletion, selection replacement, boundary rules, page anchors, links, escaping, Cyrillic, paste, undo/redo, Ctrl+I/B (incl. simulated Russian layout), and simulated IME/dead-key composition. No unexpected DOM mutations (§2). Manual check with EN-US, RU and US-International layouts: all fine after fixing Russian-layout Ctrl+Z/Y (§2.3). |
 | CodeMirror byte round-trip | **Go**, with `EditorState.lineSeparator.of("\n")` set explicitly: byte-transparent for LF, CRLF **and mixed** files, and CM positions = string offsets. 198/198 files of the reference book round-trip byte-identically (§3). |
 | Packaging | **Go**, with a caveat: portable `.exe` (123 MB) builds and runs, but unpacks itself on every start (~10 s). Prefer the NSIS installer (§4). |
 | Render stalls in test runs | **Explained, harmless for real use**: pdf.js draws through `requestAnimationFrame`, which Chromium pauses for windows it considers hidden (incl. fully covered ones). Automated runs must use the off-screen `--hidden` mode (§5). |
@@ -98,19 +98,27 @@ beforeinput) and simulates composition with the Chrome DevTools Protocol (`Input
 
 ### 2.3. Findings that change the design
 
-- **Chromium does not deliver `historyUndo`/`historyRedo` or `formatBold`/`formatItalic` as `beforeinput` events** for
-  Ctrl+Z/Y/I/B here (presumably because our cancelled edits leave the browser's own undo stack empty, and formatting
-  commands are not fired for a document that never executed them). Handle these shortcuts on **`keydown`**.
+- **Editing shortcuts must be handled on `keydown`**, not left to Chromium's `beforeinput` events. What the evidence
+  shows (from the Russian-layout check below, where the `keydown` handler missed the keys and Chromium's own handling
+  became visible):
+  - Ctrl+Z / Ctrl+Y produced **no** `historyUndo`/`historyRedo` events, most likely because the page cancels every
+    native edit, so Chromium's own undo history is empty.
+  - Ctrl+I / Ctrl+B **did** produce `formatItalic`/`formatBold` events, which the page handled.
+
+  The first version of this note claimed that none of the four arrive. That was not tested: the `keydown` handler had
+  intercepted them from the start.
 - `beforeinput` events seen: `insertText`, `deleteContentBackward`, `deleteContentForward`, `deleteWordBackward`,
   `insertFromPaste`, `insertParagraph`, `insertCompositionText` (not cancelable, as expected).
 - `getTargetRanges()` gives the exact range for word deletions, so the editor does not need its own word-boundary logic.
 - **Manual check with real Windows keyboard layouts** (EN-US, RU, US-International with dead keys, Win+. panel): all
   fine except **Ctrl+Z / Ctrl+Y with the Russian layout**. The shortcut handler compared `e.key`, which is the
-  Cyrillic letter there (`я`, `н`; Ctrl+I/B give `ш`, `и`). Fix: use `e.key` when it is a Latin letter (keeps AZERTY and
-  other Latin layouts correct), otherwise the physical key from `e.code` (`KeyZ` → `z`). Four regression checks
-  simulate the Russian key events (26/26 pass). With simulated keys only the Ctrl+Y check failed on the old code,
-  because Chromium itself turned Ctrl+Z/I/B into `historyUndo`/`formatItalic`/`formatBold` events, which it evidently
-  doesn't do with the real keyboard. Manual re-check of the fix with the Russian layout: pending.
+  Cyrillic letter there (`я`, `н`; Ctrl+I/B give `ш`, `и`). Ctrl+I/B still worked, through Chromium's
+  `formatItalic`/`formatBold` events (see above); undo/redo had no such fallback. Fix: use `e.key` when it is a Latin
+  letter (keeps AZERTY and other Latin layouts correct), otherwise the physical key from `e.code` (`KeyZ` → `z`).
+  **Re-checked by hand: Ctrl+Z/Y/I/B all work with the Russian layout.** Four regression checks simulate the Russian
+  key events (26/26 pass), but they reproduce the original bug only partly: on the old code just the Ctrl+Y check
+  failed, because with simulated keys Chromium also handled Ctrl+Z itself. Real-keyboard checks remain necessary for
+  shortcuts.
 
 ## 3. CodeMirror line endings and byte round-trip
 

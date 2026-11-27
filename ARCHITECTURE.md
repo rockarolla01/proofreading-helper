@@ -98,8 +98,9 @@ normalize markup. So the visual editor:
 2. Handles `beforeinput`, calls `preventDefault()`, and maps the event (`insertText`, `deleteContentBackward`,
    `deleteContentForward`, `deleteWordBackward`, `insertFromPaste` as plain text, `insertReplacementText`,
    `insertParagraph`) to a core edit operation. **Ctrl+Z / Ctrl+Y / Ctrl+I / Ctrl+B are handled on `keydown`**:
-   the Phase 0 spike showed that Chromium does not deliver them as `historyUndo`/`formatItalic`/… `beforeinput`
-   events when every edit is cancelled. Any `beforeinput` type that is not handled is cancelled and refused.
+   in Phase 0 Chromium sent no `historyUndo`/`historyRedo` events (its own undo history stays empty because every
+   native edit is cancelled). It does send `formatItalic`/`formatBold`; those are cancelled too, so every shortcut has one
+   code path. Any `beforeinput` type that is not handled is cancelled and refused.
    **All letter shortcuts are layout-independent**: use `e.key` if it is a Latin letter, otherwise the physical key
    from `e.code` (`KeyZ` → `z`). With the Russian layout Ctrl+Z gives `e.key === "я"` (found in Phase 0).
 3. Applies the resulting `ChangeSpec[]` to CodeMirror, re-parses, re-renders the affected block, and restores the caret
@@ -452,5 +453,5 @@ caret is kept by logical position.
 | D9 | Bookmarks don't store zoom, scale or layout mode | Those are global view settings; a bookmark is a pair of positions. |
 | D10 | PDF loaded through an IPC `PDFDataRangeTransport`, not a custom protocol | pdf.js range-loads only `http(s):` URLs (Phase 0). |
 | D11 | CodeMirror `lineSeparator` always `"\n"` | Byte-transparent for every line-ending style, positions = string offsets (Phase 0). |
-| D12 | Undo/redo and bold/italic shortcuts on `keydown` | Chromium doesn't fire the matching `beforeinput` events when every edit is cancelled (Phase 0). |
+| D12 | Undo/redo and bold/italic shortcuts on `keydown`, layout-independent | Chromium sends no undo/redo `beforeinput` events when every edit is cancelled; one code path for all shortcuts; Russian layout gives Cyrillic `e.key` (Phase 0). |
 | D13 | NSIS installer as the main package format | Portable `.exe` adds ~10 s to every start (Phase 0). |
