@@ -42,7 +42,9 @@ export function splitBlock(ctx: EditContext, sel: Selection): EditResult {
   const right = b.units[offset]!;
   const space = left.kind === 'space' ? left : right.kind === 'space' ? right : null;
   if (space) {
-    const changes = buildChanges(deletionRanges(b, [space], cur.source));
+    const ranges = deletionRanges(b, [space], cur.source);
+    if (!Array.isArray(ranges)) return refuse(ranges.refusal);
+    const changes = buildChanges(ranges);
     cur = contextAfter(cur, apply(cur, changes));
     b = cur.projection.blocks[block.index]!;
     if (space === left) offset--;

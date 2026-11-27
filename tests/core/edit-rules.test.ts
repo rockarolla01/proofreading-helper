@@ -42,13 +42,15 @@ describe('§7.1 insertion point at a boundary', () => {
     expect(type('<p>Some <i>important</i></p>', 'Some ', 'x').body).toBe('<p>Some x<i>important</i></p>');
   });
 
-  test('rule 2: at the end of a block, typed text goes after hidden trailing whitespace', () => {
-    const ctx = ctxBody('<p>word</p>');
-    const r1 = insertText(ctx, caret(ctx, 0, 'word'), ' ');
-    const ctx2 = ctxBody(appliedBody(ctx, r1));
-    expect(ctx2.projection.blocks[0]!.text).toBe('word'); // the trailing space is hidden
-    const r2 = insertText(ctx2, { anchor: r1.kind === 'change' ? r1.caret : (null as never), head: r1.kind === 'change' ? r1.caret : (null as never) }, 'x');
-    expect(appliedBody(ctx2, r2)).toBe('<p>word x</p>');
+  test('rule 2: at the end of a block, typed text goes before hidden trailing whitespace', () => {
+    expect(type('<p>\n  word\n</p>', 'word', 's')).toEqual({ body: '<p>\n  words\n</p>', caret: 'words|' });
+    // A space typed at the end is held by the visual editor and sent with the next text.
+    expect(type('<p>word</p>', 'word', ' x').body).toBe('<p>word x</p>');
+  });
+
+  test('rule 2: after a space made of several collapsed runs, text goes after the last run', () => {
+    expect(type('<p>word <i> next</i></p>', 'word ', 'x').body).toBe('<p>word <i> xnext</i></p>');
+    expect(type('<p><b>z</b> <sup></sup> w</p>', 'z ', 'x')).toEqual({ body: '<p><b>z</b> <sup></sup> xw</p>', caret: 'z x|w' });
   });
 
   test('rule 3: typing after a link does not extend it', () => {
@@ -156,16 +158,25 @@ describe('§7.2 deletion', () => {
     expect(appliedBody(ctx, res)).toBe('<p>a b</p>');
   });
 
-  test('cleanup never removes sup, sub, a, elements with an id, or span with a class', () => {
+  test('cleanup never removes sup, sub or span with a class (they stay empty, lint warns)', () => {
     for (const [el, expected] of [
       ['<sup>1</sup>', '<sup></sup>'],
-      ['<a href="n">1</a>', '<a href="n"></a>'],
-      ['<i id="k">1</i>', '<i id="k"></i>'],
+      ['<sub>1</sub>', '<sub></sub>'],
       ['<span class="errataPage">1</span>', '<span class="errataPage"></span>'],
     ] as const) {
       const ctx = ctxBody(`<p>x${el}y</p>`);
       expect(appliedBody(ctx, deleteForward(ctx, caret(ctx, 0, 'x')))).toBe(`<p>x${expected}y</p>`);
     }
+  });
+
+  test('a deletion that would empty a link or an element with an id is refused', () => {
+    const link = ctxBody('<p>Bush<a class="footnoteLink" epub:type="noteref" id="b" href="#f">*</a> work</p>');
+    expect(deleteForward(link, caret(link, 0, 'Bush'))).toEqual({ kind: 'refuse', reason: 'would leave an empty link — edit in source' });
+    expect(deleteSelection(link, select(link, 0, 'h* w')).kind).toBe('refuse');
+    const withId = ctxBody('<p>x<i id="k">1</i>y</p>');
+    expect(deleteForward(withId, caret(withId, 0, 'x'))).toEqual({ kind: 'refuse', reason: 'would leave an empty <i id> — edit in source' });
+    // Replacing the link text keeps it non-empty: allowed.
+    expect(appliedBody(link, insertText(link, select(link, 0, '*'), '†'))).toBe('<p>Bush<a class="footnoteLink" epub:type="noteref" id="b" href="#f">†</a> work</p>');
   });
 
   test('cleanup removes <i class="x"> and attribute-less <span>', () => {
@@ -236,7 +247,16 @@ describe('§7.3 bold / italic toggle on a selection', () => {
   });
 
   test('add: already-italic parts are not wrapped again', () => {
-    expect(toggle('<p>a <i>b</i> c</p>', 'a b c')).toBe('<p><i>a </i><i>b</i><i> c</i></p>');
+    expect(toggle('<p>a <i>b</i> c</p>', 'a b c')).toBe('<p><i>a</i> <i>b</i> <i>c</i></p>');
+  });
+
+  test('add: spaces at the edges of the selection or of a run stay outside the new element', () => {
+    expect(toggle('<p>19. TO RHEINHART</p>', ' TO ')).toBe('<p>19. <i>TO</i> RHEINHART</p>');
+    expect(toggle('<p>x <em>y</em> <strong>z</strong> w</p>', 'x y z')).toBe('<p><i>x</i> <em>y</em> <i><strong>z</strong></i> w</p>');
+  });
+
+  test('remove: a part that holds only whitespace counts as empty (no whitespace-only element is left)', () => {
+    expect(toggle('<p>19.<i> T</i>O</p>', 'T')).toBe('<p>19. TO</p>');
   });
 
   test('add bold uses <b>', () => {

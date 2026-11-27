@@ -85,6 +85,7 @@ export function deleteDisplayRange(ctx: EditContext, block: Block, a: number, b:
   }
   if (units.length === 0) return refuse('nothing to delete — markers are kept');
   const ranges = deletionRanges(block, units, ctx.source);
+  if (!Array.isArray(ranges)) return refuse(ranges.refusal);
   const changes = buildChanges(ranges);
   const applied = apply(ctx, changes);
   const at = mapOffset(changes, units[0]!.from, -1);

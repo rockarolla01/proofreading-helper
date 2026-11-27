@@ -1,6 +1,6 @@
 # EPUB Proofreading Workbench — Architecture
 
-Status: proposed (before Phase 0). Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
+Status: Phase 0 and Phase 1 (core library) done. Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
 
 This document records the technology choices, the core design, and the exact editing rules. The editing rules are the part
 most likely to be got wrong, so they are specified precisely and every rule has a test (see §10).
@@ -19,8 +19,8 @@ most likely to be got wrong, so they are specified precisely and every rule has 
   - Entities: only `&amp;` and `&#160;`. No DTD-dependent named entities.
   - Inline markup: `i`, `b`, `a`, `span class=…`, `sup`, `br`, `img`. Block classes carry the layout (`letterSignature1`,
     `poemLeft`, `errataItem`, …).
-  - **Printed page anchors inside paragraphs**: `…wearing <a id="page30"></a>shockingly…` (362 anchors, arabic and roman,
-    e.g. `pagexxviii`).
+  - **Printed page anchors inside paragraphs**: `…wearing <a id="page30"></a>shockingly…` (387 anchors, arabic and roman,
+    e.g. `pagexxviii`; counted in Phase 1).
   - Footnotes: `<aside epub:type="footnote">` with back-links.
   - PDF: 590 MB high-resolution JPEG scans (and a 48 MB compressed copy).
 
@@ -35,7 +35,7 @@ edit takes a few milliseconds. The PDF is the only large-data concern.
 | Language | **TypeScript**, `strict` | Required by the draft; the core library depends on precise types for offsets/positions. |
 | PDF rendering | **pdf.js** (`pdfjs-dist`) with its web worker | Robust JPEG/JBIG2/CCITT decoding, range loading for huge files, full control of canvas rendering. |
 | Source editor | **CodeMirror 6** + `@codemirror/lang-xml`, `@codemirror/lint`, `@codemirror/search` | Highlighting, line numbers, search, diagnostics, and a history that also serves visual edits. **Its document is the single source of truth.** |
-| XML parsing | **saxes** (strict, namespace-aware, reports positions) | Gives exact source offsets for every token; well-formedness errors with line/column. |
+| XML parsing | **saxes** (strict, namespace-aware) for well-formedness + a small **range scanner** | saxes is the authority on validity and reports line/column. Its events don't carry the ranges of tags, attributes and references, so a scanner that may assume well-formed input builds the tree with exact source ranges (D14). |
 | Visual editor | **Custom module**, imperative DOM (no framework inside it) | No WYSIWYG library preserves markup byte-for-byte (see §3.3). |
 | UI chrome | **React** (toolbars, dialogs, bookmark list, status bar) | Familiar and simple; it never owns editor DOM. |
 | Persistence | **JSON files** in `%APPDATA%\EpubProofreader\`, written atomically | The data is tiny. SQLite would only add native-module build friction. |
@@ -150,7 +150,13 @@ A **block** is a paragraph-like element: one unit for navigation ("paragraph N o
 - Block elements: `p`, `h1`–`h6`, `li`, `dt`, `dd`, `td`, `th`, `figcaption`, `caption`, `pre`, and **leaf** containers
   (`div`, `blockquote`, `aside`, `section`, `figure`, `nav`, `header`, `footer`) — leaf meaning no block children.
 - A container with **both** block children and direct non-whitespace text is a mixed block. Its direct text is shown
-  **read-only** with the note "edit in source". This is rare, and it is safer than guessing.
+  **read-only** with the note "edit in source". This is rare, and it is safer than guessing. Each run of inline content
+  between block children becomes one read-only **fragment** block. This also covers a paragraph-like element with
+  block children (`<li>text <p>…</p></li>`, found in the errata pages) and atomic content outside paragraphs (a page
+  anchor directly in `<body>`, an `<img>` in a `<figure>`: "outside a paragraph — edit in source").
+- Structure-only elements (`ul`, `ol`, `dl`, `table`, `tr`, …) are never blocks; their children are.
+- Also read-only: `pre` (its whitespace is significant), a block containing CDATA, and a leaf whose inline content
+  contains a block element (`<span><p>…</p></span>`).
 - Everything under `<head>` is ignored by the visual editor (source editor only).
 - Block identity: `(documentHref, blockIndex)` plus the element `id` when present. Saved positions use both. On restore,
   the `id` is preferred and the index is the fallback.
@@ -166,7 +172,7 @@ Each block becomes a sequence of **inline runs**:
 | `b`, `strong` | Bold | Contents yes |
 | `sup`, `sub`, `span`, `small`, `u`, `q`, `abbr`, other inline | Rendered semantically (`sup` raised, others plain) | Contents yes |
 | `a[href]` | Underlined link | Contents yes (link text), the tag no |
-| `a[id]` with no content — **page anchor** (`id` matches `^page(.+)$`) or `epub:type="pagebreak"` | **Atomic marker** `⟨30⟩` | No — atomic |
+| `a[id]` with no content — **page anchor** (`id` matches `^page(.+)$`) or any element with `epub:type="pagebreak"` (label: the pattern's group, else `title`, else its text) | **Atomic marker** `⟨30⟩` | No — atomic |
 | Other empty elements with an `id` (plain anchors) | Small atomic marker `⚓` | No — atomic |
 | `br` | `↵` glyph + line break | No — atomic (Enter inside a block does not create `br`, §7.6) |
 | `img`, `svg` | `[image: file.jpg]` placeholder | No — atomic |
@@ -181,8 +187,12 @@ to check the structure.
 - XML whitespace (`\x20 \t \r \n`) runs inside a block display as **one space**. Leading and trailing whitespace of a
   block is not displayed.
 - Each displayed collapsed space maps to its **entire source run**.
-- `U+00A0`, `U+00AD`, `U+200B`, and other non-XML-whitespace characters are **not** collapsed. With "show invisibles"
-  on, they are drawn as visible marks.
+- Whitespace runs separated only by inline tags (`word <i> next</i>`) collapse into **one** displayed space. It maps
+  to the first run; the later runs are attached to it, are deleted with it, and text typed after the space goes after
+  the last of them.
+- Whitespace right after a `br` is not displayed.
+- `U+00A0`, `U+00AD`, `U+200B`, and other non-XML-whitespace characters are **not** collapsed. Neither is a character
+  reference (`&#32;`). With "show invisibles" on, they are drawn as visible marks.
 
 ### 5.4. Offset maps
 
@@ -200,6 +210,11 @@ insertion rules (§7.1) choose one.
 `LogicalPosition = { href, blockIndex, blockId?, offset, affinity: 'before' | 'after' }`, where `offset` is in display
 characters. Positions are what gets stored (session, bookmarks) and what the edit operations return. They survive
 re-parsing because they don't refer to DOM nodes or source offsets.
+
+A **display character** is one Unicode code point, one collapsed space, or one atomic marker (`U+FFFC` in the block's
+display string). The visual editor converts to and from DOM (UTF-16) offsets. `affinity` chooses between the source
+candidates of §5.4: `after` sticks to the end of the character on the left, `before` to the start of the one on the
+right.
 
 ## 6. Files, saving and recovery
 
@@ -269,7 +284,9 @@ discard it / cancel close*. An invalid draft is never written into the EPUB.
 ## 7. Editing rules (the specification)
 
 Every operation is a pure function `(source, projection, input) → { changes: ChangeSpec[], caret: LogicalPosition }`
-or a refusal with a user-facing reason. A refusal changes nothing and is shown in the status bar.
+or a refusal with a user-facing reason. A refusal changes nothing and is shown in the status bar. Two other results
+change nothing either: **select** (the editor selects an atomic marker, §7.2) and **confirm** (the operation lists what
+it would drop and is repeated with `confirmed`, §7.5).
 
 ### 7.1. Insertion point at a boundary
 
@@ -278,7 +295,11 @@ When the caret has several candidate source offsets (§5.4):
 1. **Replacing a selection**: insert at the start of the first selected text run, inside its elements.
    `Some <i>[important]</i>` + "very important" → `Some <i>very important</i>`.
 2. **Collapsed caret**: insert at the **end of the text run to the left**, inside its elements (Word-like "inherit from
-   the left"). `<i>word</i>| next` + "s" → `<i>words</i> next`.
+   the left"). `<i>word</i>| next` + "s" → `<i>words</i> next`. After a collapsed space, "the end" is the end of the
+   last whitespace run collapsed into it (§5.3). At the end of a block the text goes **before** hidden trailing
+   whitespace (`<p>\n  word\n</p>`), so typing never makes existing source whitespace visible. Consequently a space
+   typed at the very end of a block would be invisible: the **visual editor keeps it pending** and sends it together
+   with the next typed text (`" x"`), like a pending format (rule 6).
 3. **Never extend into or out of a link**: if the left run is inside an `<a>` and the right one isn't, insert after
    `</a>`. Typing never extends a link's text unless the caret is strictly inside it.
 4. **Atomic element on the left** (page marker, `br`, image): insert immediately after that element, at its level.
@@ -299,7 +320,14 @@ When the caret has several candidate source offsets (§5.4):
 - **Empty-element cleanup**: after a deletion, an inline formatting element (`i`, `em`, `b`, `strong`, `u`, `small`, and
   `span` *without* attributes) whose content became empty is removed together with its tags. Elements that carry any
   attribute other than `class` (an `id` especially), `a`, `sup`, `sub`, and atomic elements are **never** removed by
-  cleanup. A `span class=…` that becomes empty is kept, and a lint warning is shown for it.
+  cleanup. A `span class=…` (or `sup`, `sub`) that becomes empty is kept, and a lint warning is shown for it.
+  If an element left in place would become empty, and it is an `a` or has an `id`, the deletion is **refused** ("would
+  leave an empty link — edit in source"). An emptied footnote reference would be a dead link, and an emptied
+  element with an `id` would turn into an anchor marker (found by the property tests, D15). Replacing the text
+  (selection + typing) keeps the element non-empty and is allowed.
+- An element whose remaining content is only whitespace is **unwrapped** (its tags are removed, the whitespace stays),
+  so the displayed space is not lost.
+- A range deletion removes text only: atomic markers inside the range **stay**.
 - Backspace/Delete next to an atomic marker selects it first (highlighted). A second keypress deletes it — except page
   anchors and `id`-anchors, which **cannot be deleted from the visual editor** (refusal: "anchor — edit in source").
 - A selection spanning **several blocks** is refused for deletion/replacement ("cross-paragraph edit — use merge or the
@@ -313,11 +341,16 @@ The selection must be within one block. "Italic" means `i` or `em`; "bold" means
 - **All selected text already italic → remove**:
   - selection covers the whole element's content → unwrap (remove the start and end tags, keep the content);
   - partial → split: `<i>a[b]c</i>` → `<i>a</i>b<i>c</i>`. Copies of the element keep its attributes except `id`
-    (the `id` stays on the first part).
+    (the `id` stays on the first part). When the first part is empty the original start tag, with its `id`, goes to
+    the last part. Elements between the italic element and the split point are closed and reopened (minus `id`),
+    without leaving empty halves: `<i>a<b>[b]c</b></i>` → `<i>a</i><b>b</b><i><b>c</b></i>`.
+  - A part holding only whitespace counts as empty (no whitespace-only element is left behind).
+  - Refused: nested italic inside italic, and unwrapping a whole element that has an `id`.
 - **Otherwise → add**: wrap each maximal selected range of sibling nodes separately so no tag crosses another:
-  `x[y<b>z]w</b>` → `x<i>y</i><b><i>z</i>w</b>`.
+  `x[y<b>z]w</b>` → `x<i>y</i><b><i>z</i>w</b>`. Already-italic parts are skipped (no italic inside italic), and
+  whitespace at the edges of the selection and of each run stays outside: `x <em>y</em> z` → `<i>x</i> <em>y</em> <i>z</i>`.
 - An operation that would produce an empty element doesn't produce it. Adjacent identical wrappers are **not**
-  merged (that would rewrite existing markup).
+  merged (that would rewrite existing markup). The display text never changes.
 
 ### 7.4. Escaping
 
@@ -344,8 +377,11 @@ Enter at a caret inside block B:
   open a new element with B's tag and attributes **minus `id`**, and reopen the inline elements (minus `id`).
 - An inline element is not reopened if the caret is at its end, and not closed-and-left-empty if the caret is at its start
   — no empty elements.
+- A displayed space at the split point is removed (it would only be hidden leading/trailing whitespace).
+- The split point is the insertion point of §7.1, so a caret before a page marker moves the marker into the new block.
 - Enter at the very end or start of a block creates no empty paragraph (refusal: "empty paragraph — use the source
   editor"). Shift+Enter (`br`) is not supported in the visual editor.
+- `td`, `th`, `caption` and `figcaption` are not split (that would change table/figure structure).
 
 ### 7.7. Source edits
 
@@ -356,8 +392,11 @@ caret is kept by logical position.
 ### 7.8. Lint (warnings, never blocking)
 
 - Empty inline formatting elements (`<i></i>`, `<b> </b>`, …) — the draft's explicit verification need.
-- Named entities other than the five predefined ones (invalid in EPUB 3 without a DTD).
-- Page anchors out of order or duplicated within the book (useful for the page map).
+- Named entities other than the five predefined ones (invalid in EPUB 3 without a DTD). They also make the document
+  not well-formed, so the parser rejects it; the lint runs on the raw text and lists every occurrence at once, with a
+  hint (`&#160;` instead of `&nbsp;`).
+- Page anchors out of order or duplicated within the book (useful for the page map). Arabic and roman labels are two
+  separate sequences, each checked in spine order.
 
 ## 8. Visual editor details
 
@@ -455,3 +494,6 @@ caret is kept by logical position.
 | D11 | CodeMirror `lineSeparator` always `"\n"` | Byte-transparent for every line-ending style, positions = string offsets (Phase 0). |
 | D12 | Undo/redo and bold/italic shortcuts on `keydown`, layout-independent | Chromium sends no undo/redo `beforeinput` events when every edit is cancelled; one code path for all shortcuts; Russian layout gives Cyrillic `e.key` (Phase 0). |
 | D13 | NSIS installer as the main package format | Portable `.exe` adds ~10 s to every start (Phase 0). |
+| D14 | saxes validates; an own scanner builds the ranged tree | saxes events don't carry tag/attribute/reference ranges. The scanner only runs on input saxes accepted, so it stays small (Phase 1). |
+| D15 | Refuse deletions that would empty a link or an element with an `id` | A dead footnote reference or a new anchor marker is a structural change the user didn't ask for (Phase 1, property tests). |
+| D16 | Text typed at the end of a block goes before hidden trailing whitespace; a trailing typed space is held by the visual editor | Otherwise typing at the end of a pretty-printed `<p>\n  text\n</p>` would make the newline a visible space (Phase 1, corpus test). |

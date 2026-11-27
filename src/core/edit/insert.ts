@@ -1,4 +1,4 @@
-import { diffToChange } from '../types.js';
+import { diffToChange, type Range } from '../types.js';
 import type { Unit } from '../projection/types.js';
 import { escapeText } from '../xhtml/escape.js';
 import {
@@ -39,7 +39,7 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
   if (escaped.length === 0) return refuse('nothing to insert');
 
   let at: number;
-  let deletions: ReturnType<typeof deletionRanges> = [];
+  let deletions: Range[] = [];
   if (from === to) {
     at = insertionPoint(block, from);
   } else {
@@ -47,7 +47,9 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
     const firstText = selected[0];
     // Rule 1: at the start of the first selected text run, inside its elements.
     at = firstText ? firstText.from : insertionPoint(block, from);
-    deletions = deletionRanges(block, selected, ctx.source, at);
+    const d = deletionRanges(block, selected, ctx.source, at);
+    if (!Array.isArray(d)) return refuse(d.refusal);
+    deletions = d;
   }
   const changes = buildChanges(deletions, at, escaped);
   const applied = apply(ctx, changes);

@@ -4,7 +4,7 @@ import { inlinePath } from '../projection/project.js';
 import type { Block, Projection, ProjectionOptions, Unit } from '../projection/types.js';
 import { displayOffsetAt, makePosition, resolvePosition, type LogicalPosition } from '../position/position.js';
 import { parseXml } from '../xhtml/parse.js';
-import { isAllXmlWhitespace, isXmlWhitespace, type XElement, type XNode, type XText } from '../xhtml/tree.js';
+import { isAllXmlWhitespace, isXmlWhitespace, type XElement, type XNode } from '../xhtml/tree.js';
 
 export interface EditContext {
   href: string;
@@ -90,22 +90,12 @@ export function insertionPoint(block: Block, offset: number): number {
   const rightPath = R ? inlinePath(block, R) : [];
   const leftLink = inlinePath(block, L).find((e) => isLink(e) && !rightPath.includes(e));
   if (leftLink) return leftLink.range.to;
-  // Rule 2: end of the run on the left. At the end of a block, step over hidden trailing whitespace of the
-  // same text node so that "word", space, "x" types "word x".
-  let p = L.to;
-  if (!R) {
-    const s = L.node.range.to;
-    const src = blockSourceText(L.node);
-    while (p < s && isXmlWhitespace(src.charCodeAt(p - L.node.range.from))) p++;
-  }
-  return p;
-}
-
-function blockSourceText(t: XText): string {
-  // Reconstruct the source slice of a text node from its segments.
-  let out = '';
-  for (const g of t.segments) out += g.isRef ? '&'.repeat(g.to - g.from) : g.value;
-  return out;
+  // Rule 2: end of the run on the left. For a collapsed space that is the end of the last whitespace run that
+  // collapsed into it, otherwise that run would become a visible second space. Hidden trailing whitespace of
+  // a block stays after the inserted text (a space typed at the very end of a block is invisible; the visual
+  // editor keeps it pending, §7.1).
+  if (L.kind === 'space' && L.extra.length > 0) return L.extra[L.extra.length - 1]!.to;
+  return L.to;
 }
 
 /** Can empty-element cleanup remove this element (§7.2)? */
@@ -117,9 +107,10 @@ export function isCleanupRemovable(el: XElement): boolean {
 
 /**
  * Source ranges to delete for the given units, plus empty-element cleanup (§7.2). Elements that contain
- * `keepAt` (where text will be inserted) are never cleaned up.
+ * `keepAt` (where text will be inserted) are never cleaned up. Returns a refusal when the deletion would
+ * empty a link or an element with an id.
  */
-export function deletionRanges(block: Block, units: readonly Unit[], source: string, keepAt?: number): Range[] {
+export function deletionRanges(block: Block, units: readonly Unit[], source: string, keepAt?: number): Range[] | { refusal: string } {
   const ranges: Range[] = [];
   for (const u of units) {
     ranges.push({ from: u.from, to: u.to });
@@ -134,6 +125,7 @@ export function deletionRanges(block: Block, units: readonly Unit[], source: str
     touched: boolean;
   }
   const extra: Range[] = [];
+  const emptied: XElement[] = [];
   const visit = (n: XNode): State => {
     if (n.kind === 'text') {
       const survivors = subtract(n.range, deleted);
@@ -158,6 +150,11 @@ export function deletionRanges(block: Block, units: readonly Unit[], source: str
       st.touched ||= r.touched;
     }
     if (keepAt !== undefined && n.content.from <= keepAt && keepAt <= n.content.to) st.content = true;
+    if (st.touched && !st.content && n.endTag !== null && !isCleanupRemovable(n)) {
+      // A kept element is left empty. A link would be dead and an element with an id would turn into an
+      // anchor marker: refuse those. Others (sup, span class=…) stay and get a lint warning.
+      if (n.local === 'a' || n.attrs.some((a) => a.name === 'id')) emptied.push(n);
+    }
     if (!st.touched || st.content || !isCleanupRemovable(n) || n.endTag === null) {
       // The element itself stays: it is content for its parent.
       return { content: true, ws: st.ws, touched: st.touched };
@@ -171,6 +168,10 @@ export function deletionRanges(block: Block, units: readonly Unit[], source: str
     return { content: false, ws: false, touched: true };
   };
   for (const n of block.nodes) visit(n);
+  if (emptied.length > 0) {
+    const el = emptied[0]!;
+    return { refusal: el.local === 'a' ? 'would leave an empty link — edit in source' : `would leave an empty <${el.name} id> — edit in source` };
+  }
   return mergeRanges([...deleted, ...extra]);
 }
 

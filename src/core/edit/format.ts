@@ -1,7 +1,7 @@
 import type { ChangeSpec } from '../types.js';
 import { inlinePath } from '../projection/project.js';
 import type { Block, Unit } from '../projection/types.js';
-import { isAllXmlWhitespace, type XElement, type XNode } from '../xhtml/tree.js';
+import { isAllXmlWhitespace, isXmlWhitespace, type XElement, type XNode } from '../xhtml/tree.js';
 import {
   endTag,
   isResult,
@@ -64,7 +64,8 @@ function removeMark(ctx: EditContext, block: Block, a: number, b: number, mark: 
   }
   const changes: ChangeSpec[] = [];
   for (const E of elements) {
-    const idx = block.units.flatMap((u, i) => (inlinePath(block, u).includes(E) ? [i] : []));
+    // A part holding only whitespace counts as empty, so no whitespace-only element is left behind.
+    const idx = block.units.flatMap((u, i) => (u.kind !== 'space' && inlinePath(block, u).includes(E) ? [i] : []));
     const first = idx[0]!;
     const last = idx[idx.length - 1]!;
     const leftEmpty = a <= first;
@@ -104,6 +105,9 @@ function openAll(src: string, path: readonly XElement[]): string {
 /** Wrap each maximal run of selected sibling nodes that is not yet marked (§7.3, "add"). */
 function addMark(ctx: EditContext, block: Block, a: number, b: number, mark: Mark): ChangeSpec[] {
   const tags = markTags(mark);
+  // Spaces at the edges of the selection are not wrapped.
+  while (a < b && block.units[a]!.kind === 'space') a++;
+  while (b > a && block.units[b - 1]!.kind === 'space') b--;
   const S = block.units[a]!.from;
   const T = block.units[b - 1]!.to;
   const open = mark === 'italic' ? '<i>' : '<b>';
@@ -129,7 +133,13 @@ function addMark(ctx: EditContext, block: Block, a: number, b: number, mark: Mar
   const visit = (nodes: readonly XNode[]): void => {
     let run: { from: number; to: number; text: boolean } | null = null;
     const flush = () => {
-      if (run && run.text) changes.push({ from: run.from, to: run.from, insert: open }, { from: run.to, to: run.to, insert: close });
+      if (run && run.text) {
+        // Leave whitespace at the edges of the run outside the new element.
+        let { from, to } = run;
+        while (from < to && isXmlWhitespace(src.charCodeAt(from))) from++;
+        while (to > from && isXmlWhitespace(src.charCodeAt(to - 1))) to--;
+        changes.push({ from, to: from, insert: open }, { from: to, to, insert: close });
+      }
       run = null;
     };
     const add = (from: number, to: number, text: boolean) => {
