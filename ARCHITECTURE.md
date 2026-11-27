@@ -100,6 +100,8 @@ normalize markup. So the visual editor:
    `insertParagraph`) to a core edit operation. **Ctrl+Z / Ctrl+Y / Ctrl+I / Ctrl+B are handled on `keydown`**:
    the Phase 0 spike showed that Chromium does not deliver them as `historyUndo`/`formatItalic`/… `beforeinput`
    events when every edit is cancelled. Any `beforeinput` type that is not handled is cancelled and refused.
+   **All letter shortcuts are layout-independent**: use `e.key` if it is a Latin letter, otherwise the physical key
+   from `e.code` (`KeyZ` → `z`). With the Russian layout Ctrl+Z gives `e.key === "я"` (found in Phase 0).
 3. Applies the resulting `ChangeSpec[]` to CodeMirror, re-parses, re-renders the affected block, and restores the caret
    from the logical position the operation returned.
 

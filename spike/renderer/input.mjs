@@ -388,7 +388,9 @@ editor.addEventListener('compositionend', (e) => {
 // so handle them on keydown as well.
 editor.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.altKey) return;
-  const k = e.key.toLowerCase();
+  // Layout-independent shortcut letter: the typed letter on Latin layouts (so AZERTY's Ctrl+Z still means "z"),
+  // the physical key on non-Latin layouts (Russian Ctrl+Z gives e.key "я", e.code "KeyZ").
+  const k = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
   if (k === 'z' && !e.shiftKey) (e.preventDefault(), log(e, { key: 'Ctrl+Z' }), undo());
   else if (k === 'y' || (k === 'z' && e.shiftKey)) (e.preventDefault(), log(e, { key: 'Ctrl+Y' }), redo());
   else if (k === 'i' || k === 'b') {

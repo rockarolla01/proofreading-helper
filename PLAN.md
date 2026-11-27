@@ -45,7 +45,8 @@ Results: [`docs/spike-results.md`](docs/spike-results.md).
       at fit-width and at 300% zoom, and process memory. → IPC range transport; custom protocol rejected.
 - [x] `contenteditable` paragraph with `beforeinput` interception: typing, Backspace/Delete, word deletion, selection
       replacement, paste, caret restore, simulated composition (22/22 automated checks).
-- [ ] Manual check with real Windows layouts **EN-US, RU, and US-International (dead keys)** — `npm run input` in `spike/`.
+- [x] Manual check with real Windows layouts **EN-US, RU, and US-International (dead keys)**. Found: Ctrl+Z/Y didn't
+      work with the Russian layout → shortcuts now matched layout-independently (re-check by hand after the fix).
 - [x] CodeMirror 6 round-trip: LF, CRLF and mixed files byte-identical with `lineSeparator` `"\n"`; 198/198 files of the
       reference book.
 - [x] `electron-builder` portable build starts on Windows 11 (Windows 10 not available).

@@ -104,8 +104,13 @@ beforeinput) and simulates composition with the Chrome DevTools Protocol (`Input
 - `beforeinput` events seen: `insertText`, `deleteContentBackward`, `deleteContentForward`, `deleteWordBackward`,
   `insertFromPaste`, `insertParagraph`, `insertCompositionText` (not cancelable, as expected).
 - `getTargetRanges()` gives the exact range for word deletions, so the editor does not need its own word-boundary logic.
-- **Still to verify by hand** with real Windows keyboard layouts — EN-US, RU, US-International (dead keys) — and the
-  Windows emoji/IME panel (Win+.): run `npm run input` in `spike/` and type.
+- **Manual check with real Windows keyboard layouts** (EN-US, RU, US-International with dead keys, Win+. panel): all
+  fine except **Ctrl+Z / Ctrl+Y with the Russian layout**. The shortcut handler compared `e.key`, which is the
+  Cyrillic letter there (`я`, `н`; Ctrl+I/B give `ш`, `и`). Fix: use `e.key` when it is a Latin letter (keeps AZERTY and
+  other Latin layouts correct), otherwise the physical key from `e.code` (`KeyZ` → `z`). Four regression checks
+  simulate the Russian key events (26/26 pass). With simulated keys only the Ctrl+Y check failed on the old code,
+  because Chromium itself turned Ctrl+Z/I/B into `historyUndo`/`formatItalic`/`formatBold` events, which it evidently
+  doesn't do with the real keyboard. Manual re-check of the fix with the Russian layout: pending.
 
 ## 3. CodeMirror line endings and byte round-trip
 

@@ -161,6 +161,36 @@ await check('arrow keys move the caret natively across the anchor', async () => 
   await type('Q');
 }, '<a id="page30"></a>Qshockingly');
 
+// Russian layout: Ctrl+Z arrives as key "я" with code "KeyZ" (likewise Y → "н", I → "ш", B → "и").
+async function ctrlRu(key, code, vk) {
+  for (const type of ['rawKeyDown', 'keyUp']) {
+    await cdp.send('Input.dispatchKeyEvent', { type, modifiers: 2, key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+  }
+}
+
+await check('RU layout: Ctrl+Z undoes', async () => {
+  await S('setCaret', 14);
+  await type('s');
+  await ctrlRu('я', 'KeyZ', 90);
+}, '<i>important</i> words', { notInSource: ['importants'] });
+
+await check('RU layout: Ctrl+Z then Ctrl+Y redoes', async () => {
+  await S('setCaret', 14);
+  await type('s');
+  await ctrlRu('я', 'KeyZ', 90);
+  await ctrlRu('н', 'KeyY', 89);
+}, '<i>importants</i>');
+
+await check('RU layout: Ctrl+I on a selection', async () => {
+  await S('setSelection', 49, 52);
+  await ctrlRu('ш', 'KeyI', 73);
+}, '<i>and</i>');
+
+await check('RU layout: Ctrl+B on a selection', async () => {
+  await S('setSelection', 0, 4);
+  await ctrlRu('и', 'KeyB', 66);
+}, '<p><b>Some</b> ');
+
 const pass = results.filter((r) => r.ok).length;
 for (const r of results) {
   console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : `\n      ${r.problems.join('\n      ')}\n      src: ${r.src}`}`);
