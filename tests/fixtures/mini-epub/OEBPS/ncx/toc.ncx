@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head>
+    <meta name="dtb:uid" content="urn:uuid:faa90d1f-c054-4331-a42d-e5cf288dd7ec" />
+  </head>
+<docTitle>
+  <text>Selected Letters I, 1911-1924</text>
+</docTitle>
+<navMap>
+  <navPoint id="navPoint5">
+    <navLabel>
+      <text>1. TO SARAH PHILLIPS LOVECRAFT (NCX)</text>
+    </navLabel>
+    <content src="../Text/Section0001.xhtml" />
+  </navPoint>
+  <navPoint id="navPoint6">
+    <navLabel>
+      <text>2. TO MAURICE W. MOE (NCX)</text>
+    </navLabel>
+    <content src="../Text/Section0002.xhtml" />
+  </navPoint>
+</navMap>
+</ncx>
