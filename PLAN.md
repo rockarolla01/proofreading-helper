@@ -38,15 +38,19 @@ Each phase ends with a runnable app (from Phase 2 on), passing tests, and a shor
 
 ### Phase 0 — Spike (throwaway, answers the risky questions)
 
-Small Electron + Vite + TypeScript app in `spike/`, not kept as production code.
+Small Electron app in `spike/` (plain JavaScript, no build step), not kept as production code.
+Results: [`docs/spike-results.md`](docs/spike-results.md).
 
-- [ ] pdf.js opens the **590 MB** reference PDF through the range-capable custom protocol. Measure time to first page,
-      page-change latency at fit-width and at 300% zoom, and process memory.
-- [ ] `contenteditable` paragraph with `beforeinput` interception: plain typing, Backspace/Delete, word deletion,
-      selection replacement, paste. Test Windows layouts **EN-US, RU, and US-International (dead keys → composition)**.
-      Caret restored after re-render.
-- [ ] CodeMirror 6 round-trip: LF file and CRLF file come out byte-identical (with `lineSeparator` set).
-- [ ] `electron-builder` portable build starts on Windows 11 (and Windows 10 if available).
+- [x] pdf.js opens the **590 MB** reference PDF with range loading. Measured time to first page, page-change latency
+      at fit-width and at 300% zoom, and process memory. → IPC range transport; custom protocol rejected.
+- [x] `contenteditable` paragraph with `beforeinput` interception: typing, Backspace/Delete, word deletion, selection
+      replacement, paste, caret restore, simulated composition (22/22 automated checks).
+- [ ] Manual check with real Windows layouts **EN-US, RU, and US-International (dead keys)** — `npm run input` in `spike/`.
+- [x] CodeMirror 6 round-trip: LF, CRLF and mixed files byte-identical with `lineSeparator` `"\n"`; 198/198 files of the
+      reference book.
+- [x] `electron-builder` portable build starts on Windows 11 (Windows 10 not available).
+- [x] Explain the sporadic first-render stall in unattended runs → Chromium pauses animation frames for hidden or fully
+      covered windows; harmless in real use; automated runs use an off-screen, unfocused window (spike-results §5).
 
 **Exit criteria**: written notes in `docs/spike-results.md` with measurements. Go/no-go on the custom-protocol vs.
 `PDFDataRangeTransport` choice. Any change to `ARCHITECTURE.md` this requires.
@@ -90,7 +94,7 @@ layout come back.
 ### Phase 3 — Source editor and save pipeline
 
 - [ ] CodeMirror 6: XML highlighting, line numbers, search/replace within the document, lint diagnostics from `core`
-      (errors and warnings), detected line separator and BOM.
+      (errors and warnings), `lineSeparator` `"\n"` (always read with `sliceDoc()`), BOM kept.
 - [ ] Session layer: open documents kept in memory (dirty / valid / saved-hash), switching documents keeps drafts.
 - [ ] Main-process save pipeline (§6.2): write guard, external-change check with the three-choice dialog, original
       backup, rolling history (10), temp + fsync + rename with retry, cleanup of stray temp files.
@@ -121,7 +125,7 @@ An invalid draft is never written. Files outside the writable set cannot be writ
 EPUB folder shows only the intended changes.
 
 ### Phase 5 — PDF viewer
-
+- [ ] pdf.js through the IPC range transport (Phase 0), worker enabled, `page.cleanup()` for pages left behind, canvas pool.
 - [ ] pdf.js through the protocol decided in Phase 0, worker enabled.
 - [ ] Continuous scroll, visible-only rendering, high-zoom tiles, LRU memory budget (§9).
 - [ ] Zoom in/out, fit page, fit width, zoom display, Ctrl+wheel around the cursor, drag pan, go to page.
@@ -158,7 +162,7 @@ across the whole reference book, including after the illustration plates.
   - the contents page with links;
   - illustration pages;
   - merge of a paragraph split at a page anchor;
-  - typing on both sides of a page marker.
+- [ ] Packaging: per-user NSIS installer (+ portable `.exe` as an extra), app icon, version shown in About.
 - [ ] Packaging: portable `.exe` (+ optional NSIS installer), app icon, version shown in About.
 - [ ] Short `README.md`: installing, creating a project, the keyboard map, where backups and recovery data live.
 

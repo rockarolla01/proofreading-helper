@@ -1,0 +1,1932 @@
+{
+  "pdf": "01 - Selected Letters I (1911-1924) 01.pdf",
+  "transport": "ipc",
+  "devicePixelRatio": 1,
+  "viewWidth": 1384,
+  "steps": [
+    {
+      "label": "open document",
+      "startAt": 2553,
+      "ms": 185,
+      "diskMB": 9.58
+    },
+    {
+      "label": "page 1 fit-width (first render)",
+      "startAt": 2806,
+      "ms": 213852,
+      "diskMB": 0,
+      "megapixels": 2.6
+    },
+    {
+      "label": "page 2 fit-width (next page)",
+      "startAt": 216663,
+      "ms": 49,
+      "diskMB": 1,
+      "megapixels": 4.3
+    },
+    {
+      "label": "page 3 fit-width (next page)",
+      "startAt": 216714,
+      "ms": 14,
+      "diskMB": 0,
+      "megapixels": 3.3
+    },
+    {
+      "label": "page 4 fit-width (next page)",
+      "startAt": 216729,
+      "ms": 91,
+      "diskMB": 1,
+      "megapixels": 1
+    },
+    {
+      "label": "page 5 fit-width (next page)",
+      "startAt": 216822,
+      "ms": 79,
+      "diskMB": 1,
+      "megapixels": 1.4
+    },
+    {
+      "label": "page 6 fit-width (next page)",
+      "startAt": 216903,
+      "ms": 84,
+      "diskMB": 2,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 53 fit-width (jump)",
+      "startAt": 216988,
+      "ms": 62,
+      "diskMB": 5,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 105 fit-width (jump)",
+      "startAt": 217050,
+      "ms": 106,
+      "diskMB": 7,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 189 fit-width (jump)",
+      "startAt": 217157,
+      "ms": 97,
+      "diskMB": 7,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 1 again (re-render)",
+      "startAt": 217259,
+      "ms": 5,
+      "diskMB": 0,
+      "megapixels": 2.6
+    },
+    {
+      "label": "page 1 at 300% full canvas",
+      "startAt": 217265,
+      "ms": 11,
+      "diskMB": 0,
+      "megapixels": 23.2
+    },
+    {
+      "label": "page 1 at 300% visible tile only",
+      "startAt": 217278,
+      "ms": 15,
+      "diskMB": 0,
+      "megapixels": 1.2
+    }
+  ],
+  "numPages": 210,
+  "page1": {
+    "widthPt": 546,
+    "heightPt": 792,
+    "images": [
+      {
+        "w": 1736,
+        "h": 2520
+      }
+    ],
+    "approxDpi": 229
+  },
+  "memoryBeforeCleanup": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 100,
+      "privateMB": 70
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 185,
+      "privateMB": 901
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 11
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 360,
+      "privateMB": 749
+    }
+  ],
+  "memoryAfterCleanup": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 100,
+      "privateMB": 70
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 185,
+      "privateMB": 901
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 11
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 283,
+      "privateMB": 672
+    }
+  ],
+  "soak": [
+    {
+      "pagesRead": 10,
+      "Browser": 81,
+      "GPU": 1192,
+      "Utility": 11,
+      "Tab": 764
+    },
+    {
+      "pagesRead": 20,
+      "Browser": 70,
+      "GPU": 1584,
+      "Utility": 11,
+      "Tab": 857
+    },
+    {
+      "pagesRead": 30,
+      "Browser": 70,
+      "GPU": 1716,
+      "Utility": 11,
+      "Tab": 952
+    },
+    {
+      "pagesRead": 40,
+      "Browser": 72,
+      "GPU": 2225,
+      "Utility": 11,
+      "Tab": 1038
+    },
+    {
+      "pagesRead": 50,
+      "Browser": 75,
+      "GPU": 2205,
+      "Utility": 11,
+      "Tab": 1121
+    },
+    {
+      "pagesRead": 60,
+      "Browser": 73,
+      "GPU": 1086,
+      "Utility": 11,
+      "Tab": 1190
+    }
+  ],
+  "rangeLog": [
+    {
+      "at": 2648,
+      "begin": 590348288,
+      "roundTripMs": 7
+    },
+    {
+      "at": 2667,
+      "begin": 568328192,
+      "roundTripMs": 9
+    },
+    {
+      "at": 2678,
+      "begin": 571473920,
+      "roundTripMs": 7
+    },
+    {
+      "at": 2686,
+      "begin": 574619648,
+      "roundTripMs": 9
+    },
+    {
+      "at": 2696,
+      "begin": 577765376,
+      "roundTripMs": 6
+    },
+    {
+      "at": 2704,
+      "begin": 579862528,
+      "roundTripMs": 9
+    },
+    {
+      "at": 2714,
+      "begin": 584056832,
+      "roundTripMs": 7
+    },
+    {
+      "at": 2723,
+      "begin": 585105408,
+      "roundTripMs": 6
+    },
+    {
+      "at": 2730,
+      "begin": 588251136,
+      "roundTripMs": 7
+    },
+    {
+      "at": 2745,
+      "begin": 1048576,
+      "roundTripMs": 9
+    },
+    {
+      "at": 216666,
+      "begin": 2097152,
+      "roundTripMs": 4
+    },
+    {
+      "at": 216731,
+      "begin": 3145728,
+      "roundTripMs": 4
+    },
+    {
+      "at": 216823,
+      "begin": 4194304,
+      "roundTripMs": 3
+    },
+    {
+      "at": 216906,
+      "begin": 6291456,
+      "roundTripMs": 4
+    },
+    {
+      "at": 216911,
+      "begin": 5242880,
+      "roundTripMs": 4
+    },
+    {
+      "at": 216988,
+      "begin": 139460608,
+      "roundTripMs": 4
+    },
+    {
+      "at": 216993,
+      "begin": 141557760,
+      "roundTripMs": 4
+    },
+    {
+      "at": 216998,
+      "begin": 144703488,
+      "roundTripMs": 5
+    },
+    {
+      "at": 217005,
+      "begin": 146800640,
+      "roundTripMs": 4
+    },
+    {
+      "at": 217009,
+      "begin": 145752064,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217051,
+      "begin": 286261248,
+      "roundTripMs": 4
+    },
+    {
+      "at": 217055,
+      "begin": 288358400,
+      "roundTripMs": 4
+    },
+    {
+      "at": 217059,
+      "begin": 289406976,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217063,
+      "begin": 291504128,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217067,
+      "begin": 292552704,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217074,
+      "begin": 294649856,
+      "roundTripMs": 5
+    },
+    {
+      "at": 217080,
+      "begin": 293601280,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217158,
+      "begin": 516947968,
+      "roundTripMs": 4
+    },
+    {
+      "at": 217162,
+      "begin": 520093696,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217167,
+      "begin": 524288000,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217170,
+      "begin": 528482304,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217175,
+      "begin": 531628032,
+      "roundTripMs": 3
+    },
+    {
+      "at": 217179,
+      "begin": 529530880,
+      "roundTripMs": 6
+    },
+    {
+      "at": 218812,
+      "begin": 34603008,
+      "roundTripMs": 3
+    },
+    {
+      "at": 218816,
+      "begin": 37748736,
+      "roundTripMs": 3
+    },
+    {
+      "at": 218821,
+      "begin": 39845888,
+      "roundTripMs": 4
+    },
+    {
+      "at": 218825,
+      "begin": 41943040,
+      "roundTripMs": 3
+    },
+    {
+      "at": 218829,
+      "begin": 42991616,
+      "roundTripMs": 3
+    },
+    {
+      "at": 218834,
+      "begin": 46137344,
+      "roundTripMs": 4
+    },
+    {
+      "at": 218838,
+      "begin": 44040192,
+      "roundTripMs": 5
+    },
+    {
+      "at": 218900,
+      "begin": 50331648,
+      "roundTripMs": 4
+    },
+    {
+      "at": 218905,
+      "begin": 47185920,
+      "roundTripMs": 9
+    },
+    {
+      "at": 218994,
+      "begin": 53477376,
+      "roundTripMs": 4
+    },
+    {
+      "at": 218998,
+      "begin": 51380224,
+      "roundTripMs": 6
+    },
+    {
+      "at": 221001,
+      "begin": 56623104,
+      "roundTripMs": 5
+    },
+    {
+      "at": 221007,
+      "begin": 54525952,
+      "roundTripMs": 6
+    },
+    {
+      "at": 222007,
+      "begin": 58720256,
+      "roundTripMs": 4
+    },
+    {
+      "at": 222012,
+      "begin": 57671680,
+      "roundTripMs": 4
+    },
+    {
+      "at": 223008,
+      "begin": 61865984,
+      "roundTripMs": 4
+    },
+    {
+      "at": 223013,
+      "begin": 59768832,
+      "roundTripMs": 8
+    },
+    {
+      "at": 224018,
+      "begin": 63963136,
+      "roundTripMs": 5
+    },
+    {
+      "at": 224025,
+      "begin": 62914560,
+      "roundTripMs": 4
+    },
+    {
+      "at": 226014,
+      "begin": 67108864,
+      "roundTripMs": 7
+    },
+    {
+      "at": 226022,
+      "begin": 65011712,
+      "roundTripMs": 9
+    },
+    {
+      "at": 227007,
+      "begin": 70254592,
+      "roundTripMs": 4
+    },
+    {
+      "at": 227012,
+      "begin": 68157440,
+      "roundTripMs": 7
+    },
+    {
+      "at": 228013,
+      "begin": 73400320,
+      "roundTripMs": 5
+    },
+    {
+      "at": 228019,
+      "begin": 71303168,
+      "roundTripMs": 6
+    },
+    {
+      "at": 229009,
+      "begin": 76546048,
+      "roundTripMs": 5
+    },
+    {
+      "at": 229015,
+      "begin": 74448896,
+      "roundTripMs": 7
+    },
+    {
+      "at": 230018,
+      "begin": 79691776,
+      "roundTripMs": 4
+    },
+    {
+      "at": 230023,
+      "begin": 77594624,
+      "roundTripMs": 7
+    },
+    {
+      "at": 232020,
+      "begin": 82837504,
+      "roundTripMs": 5
+    },
+    {
+      "at": 232026,
+      "begin": 80740352,
+      "roundTripMs": 5
+    },
+    {
+      "at": 234014,
+      "begin": 85983232,
+      "roundTripMs": 4
+    },
+    {
+      "at": 234018,
+      "begin": 83886080,
+      "roundTripMs": 6
+    },
+    {
+      "at": 235022,
+      "begin": 89128960,
+      "roundTripMs": 4
+    },
+    {
+      "at": 235028,
+      "begin": 87031808,
+      "roundTripMs": 7
+    },
+    {
+      "at": 236020,
+      "begin": 92274688,
+      "roundTripMs": 4
+    },
+    {
+      "at": 236025,
+      "begin": 90177536,
+      "roundTripMs": 5
+    },
+    {
+      "at": 238017,
+      "begin": 96468992,
+      "roundTripMs": 5
+    },
+    {
+      "at": 238023,
+      "begin": 93323264,
+      "roundTripMs": 7
+    },
+    {
+      "at": 239024,
+      "begin": 99614720,
+      "roundTripMs": 5
+    },
+    {
+      "at": 239029,
+      "begin": 97517568,
+      "roundTripMs": 7
+    },
+    {
+      "at": 240026,
+      "begin": 102760448,
+      "roundTripMs": 4
+    },
+    {
+      "at": 240031,
+      "begin": 100663296,
+      "roundTripMs": 6
+    },
+    {
+      "at": 241024,
+      "begin": 105906176,
+      "roundTripMs": 7
+    },
+    {
+      "at": 241031,
+      "begin": 103809024,
+      "roundTripMs": 10
+    },
+    {
+      "at": 242029,
+      "begin": 109051904,
+      "roundTripMs": 7
+    },
+    {
+      "at": 242037,
+      "begin": 106954752,
+      "roundTripMs": 8
+    },
+    {
+      "at": 243025,
+      "begin": 112197632,
+      "roundTripMs": 5
+    },
+    {
+      "at": 243031,
+      "begin": 110100480,
+      "roundTripMs": 6
+    },
+    {
+      "at": 244024,
+      "begin": 115343360,
+      "roundTripMs": 5
+    },
+    {
+      "at": 244030,
+      "begin": 113246208,
+      "roundTripMs": 6
+    },
+    {
+      "at": 245027,
+      "begin": 118489088,
+      "roundTripMs": 5
+    },
+    {
+      "at": 245035,
+      "begin": 116391936,
+      "roundTripMs": 7
+    },
+    {
+      "at": 246030,
+      "begin": 121634816,
+      "roundTripMs": 5
+    },
+    {
+      "at": 246036,
+      "begin": 119537664,
+      "roundTripMs": 6
+    },
+    {
+      "at": 248022,
+      "begin": 123731968,
+      "roundTripMs": 4
+    },
+    {
+      "at": 248027,
+      "begin": 122683392,
+      "roundTripMs": 3
+    },
+    {
+      "at": 249030,
+      "begin": 126877696,
+      "roundTripMs": 4
+    },
+    {
+      "at": 249034,
+      "begin": 124780544,
+      "roundTripMs": 6
+    },
+    {
+      "at": 250035,
+      "begin": 130023424,
+      "roundTripMs": 5
+    },
+    {
+      "at": 250041,
+      "begin": 127926272,
+      "roundTripMs": 5
+    },
+    {
+      "at": 251030,
+      "begin": 133169152,
+      "roundTripMs": 5
+    },
+    {
+      "at": 251036,
+      "begin": 131072000,
+      "roundTripMs": 11
+    },
+    {
+      "at": 253027,
+      "begin": 136314880,
+      "roundTripMs": 3
+    },
+    {
+      "at": 253031,
+      "begin": 134217728,
+      "roundTripMs": 7
+    },
+    {
+      "at": 254035,
+      "begin": 137363456,
+      "roundTripMs": 7
+    },
+    {
+      "at": 255036,
+      "begin": 140509184,
+      "roundTripMs": 5
+    },
+    {
+      "at": 256032,
+      "begin": 142606336,
+      "roundTripMs": 7
+    },
+    {
+      "at": 259035,
+      "begin": 147849216,
+      "roundTripMs": 4
+    },
+    {
+      "at": 260045,
+      "begin": 149946368,
+      "roundTripMs": 6
+    },
+    {
+      "at": 260051,
+      "begin": 148897792,
+      "roundTripMs": 3
+    },
+    {
+      "at": 261035,
+      "begin": 152043520,
+      "roundTripMs": 6
+    },
+    {
+      "at": 261042,
+      "begin": 150994944,
+      "roundTripMs": 4
+    },
+    {
+      "at": 262047,
+      "begin": 154140672,
+      "roundTripMs": 5
+    },
+    {
+      "at": 262053,
+      "begin": 153092096,
+      "roundTripMs": 3
+    },
+    {
+      "at": 263044,
+      "begin": 157286400,
+      "roundTripMs": 4
+    },
+    {
+      "at": 263048,
+      "begin": 155189248,
+      "roundTripMs": 7
+    },
+    {
+      "at": 264043,
+      "begin": 159383552,
+      "roundTripMs": 4
+    },
+    {
+      "at": 264047,
+      "begin": 158334976,
+      "roundTripMs": 3
+    },
+    {
+      "at": 265043,
+      "begin": 162529280,
+      "roundTripMs": 4
+    },
+    {
+      "at": 265048,
+      "begin": 160432128,
+      "roundTripMs": 6
+    },
+    {
+      "at": 266044,
+      "begin": 164626432,
+      "roundTripMs": 6
+    },
+    {
+      "at": 266051,
+      "begin": 163577856,
+      "roundTripMs": 4
+    },
+    {
+      "at": 268038,
+      "begin": 167772160,
+      "roundTripMs": 4
+    },
+    {
+      "at": 268042,
+      "begin": 165675008,
+      "roundTripMs": 5
+    },
+    {
+      "at": 269043,
+      "begin": 170917888,
+      "roundTripMs": 4
+    },
+    {
+      "at": 269048,
+      "begin": 168820736,
+      "roundTripMs": 6
+    },
+    {
+      "at": 271039,
+      "begin": 174063616,
+      "roundTripMs": 5
+    },
+    {
+      "at": 271048,
+      "begin": 171966464,
+      "roundTripMs": 7
+    },
+    {
+      "at": 272051,
+      "begin": 177209344,
+      "roundTripMs": 4
+    },
+    {
+      "at": 272055,
+      "begin": 175112192,
+      "roundTripMs": 5
+    },
+    {
+      "at": 274049,
+      "begin": 179306496,
+      "roundTripMs": 5
+    },
+    {
+      "at": 274057,
+      "begin": 178257920,
+      "roundTripMs": 4
+    },
+    {
+      "at": 275053,
+      "begin": 182452224,
+      "roundTripMs": 5
+    },
+    {
+      "at": 275060,
+      "begin": 180355072,
+      "roundTripMs": 7
+    },
+    {
+      "at": 276048,
+      "begin": 185597952,
+      "roundTripMs": 4
+    },
+    {
+      "at": 276053,
+      "begin": 183500800,
+      "roundTripMs": 5
+    },
+    {
+      "at": 277049,
+      "begin": 187695104,
+      "roundTripMs": 4
+    },
+    {
+      "at": 277054,
+      "begin": 186646528,
+      "roundTripMs": 3
+    },
+    {
+      "at": 278048,
+      "begin": 190840832,
+      "roundTripMs": 4
+    },
+    {
+      "at": 278053,
+      "begin": 188743680,
+      "roundTripMs": 5
+    },
+    {
+      "at": 280049,
+      "begin": 195035136,
+      "roundTripMs": 3
+    },
+    {
+      "at": 280053,
+      "begin": 191889408,
+      "roundTripMs": 7
+    },
+    {
+      "at": 281054,
+      "begin": 198180864,
+      "roundTripMs": 4
+    },
+    {
+      "at": 281060,
+      "begin": 196083712,
+      "roundTripMs": 7
+    },
+    {
+      "at": 283047,
+      "begin": 201326592,
+      "roundTripMs": 4
+    },
+    {
+      "at": 283052,
+      "begin": 199229440,
+      "roundTripMs": 6
+    },
+    {
+      "at": 284066,
+      "begin": 205520896,
+      "roundTripMs": 6
+    },
+    {
+      "at": 284073,
+      "begin": 202375168,
+      "roundTripMs": 9
+    },
+    {
+      "at": 286052,
+      "begin": 208666624,
+      "roundTripMs": 4
+    },
+    {
+      "at": 286057,
+      "begin": 206569472,
+      "roundTripMs": 6
+    },
+    {
+      "at": 288053,
+      "begin": 211812352,
+      "roundTripMs": 5
+    },
+    {
+      "at": 288058,
+      "begin": 209715200,
+      "roundTripMs": 7
+    },
+    {
+      "at": 289066,
+      "begin": 213909504,
+      "roundTripMs": 6
+    },
+    {
+      "at": 289072,
+      "begin": 212860928,
+      "roundTripMs": 4
+    },
+    {
+      "at": 290064,
+      "begin": 216006656,
+      "roundTripMs": 7
+    },
+    {
+      "at": 290073,
+      "begin": 214958080,
+      "roundTripMs": 7
+    },
+    {
+      "at": 292061,
+      "begin": 217055232,
+      "roundTripMs": 5
+    },
+    {
+      "at": 292067,
+      "begin": 219152384,
+      "roundTripMs": 3
+    },
+    {
+      "at": 292071,
+      "begin": 218103808,
+      "roundTripMs": 3
+    }
+  ],
+  "mainStats": {
+    "requests": 0,
+    "rangeRequests": 0,
+    "fullRequests": 0,
+    "bytesRead": 212421167,
+    "ipcReads": 154,
+    "reads": [
+      {
+        "at": 2688,
+        "begin": 0,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 2782,
+        "begin": 590348288,
+        "len": 608815,
+        "ms": 3
+      },
+      {
+        "at": 2802,
+        "begin": 568328192,
+        "len": 1048576,
+        "ms": 5
+      },
+      {
+        "at": 2812,
+        "begin": 571473920,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 2820,
+        "begin": 574619648,
+        "len": 1048576,
+        "ms": 3
+      },
+      {
+        "at": 2830,
+        "begin": 577765376,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 2838,
+        "begin": 579862528,
+        "len": 1048576,
+        "ms": 3
+      },
+      {
+        "at": 2848,
+        "begin": 584056832,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 2857,
+        "begin": 585105408,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 2864,
+        "begin": 588251136,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 2879,
+        "begin": 1048576,
+        "len": 1048576,
+        "ms": 4
+      },
+      {
+        "at": 216799,
+        "begin": 2097152,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 216864,
+        "begin": 3145728,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 216956,
+        "begin": 4194304,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217040,
+        "begin": 6291456,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217045,
+        "begin": 5242880,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217122,
+        "begin": 139460608,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217127,
+        "begin": 141557760,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217131,
+        "begin": 144703488,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217139,
+        "begin": 146800640,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217143,
+        "begin": 145752064,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217184,
+        "begin": 286261248,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217188,
+        "begin": 288358400,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217193,
+        "begin": 289406976,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217197,
+        "begin": 291504128,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217200,
+        "begin": 292552704,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217207,
+        "begin": 294649856,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217213,
+        "begin": 293601280,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217291,
+        "begin": 516947968,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217295,
+        "begin": 520093696,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217300,
+        "begin": 524288000,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217304,
+        "begin": 528482304,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217309,
+        "begin": 531628032,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 217312,
+        "begin": 529530880,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 218945,
+        "begin": 34603008,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 218950,
+        "begin": 37748736,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 218954,
+        "begin": 39845888,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 218958,
+        "begin": 41943040,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 218963,
+        "begin": 42991616,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 218967,
+        "begin": 46137344,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 218972,
+        "begin": 44040192,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 219034,
+        "begin": 50331648,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 219039,
+        "begin": 47185920,
+        "len": 3145728,
+        "ms": 3
+      },
+      {
+        "at": 219127,
+        "begin": 53477376,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 219132,
+        "begin": 51380224,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 221134,
+        "begin": 56623104,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 221140,
+        "begin": 54525952,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 222140,
+        "begin": 58720256,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 222145,
+        "begin": 57671680,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 223141,
+        "begin": 61865984,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 223146,
+        "begin": 59768832,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 224152,
+        "begin": 63963136,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 224158,
+        "begin": 62914560,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 226148,
+        "begin": 67108864,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 226156,
+        "begin": 65011712,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 227140,
+        "begin": 70254592,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 227145,
+        "begin": 68157440,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 228146,
+        "begin": 73400320,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 228152,
+        "begin": 71303168,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 229142,
+        "begin": 76546048,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 229149,
+        "begin": 74448896,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 230152,
+        "begin": 79691776,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 230156,
+        "begin": 77594624,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 232154,
+        "begin": 82837504,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 232159,
+        "begin": 80740352,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 234147,
+        "begin": 85983232,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 234152,
+        "begin": 83886080,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 235156,
+        "begin": 89128960,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 235162,
+        "begin": 87031808,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 236153,
+        "begin": 92274688,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 236158,
+        "begin": 90177536,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 238150,
+        "begin": 96468992,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 238156,
+        "begin": 93323264,
+        "len": 3145728,
+        "ms": 2
+      },
+      {
+        "at": 239157,
+        "begin": 99614720,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 239163,
+        "begin": 97517568,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 240160,
+        "begin": 102760448,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 240165,
+        "begin": 100663296,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 241157,
+        "begin": 105906176,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 241165,
+        "begin": 103809024,
+        "len": 2097152,
+        "ms": 3
+      },
+      {
+        "at": 242163,
+        "begin": 109051904,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 242171,
+        "begin": 106954752,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 243159,
+        "begin": 112197632,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 243165,
+        "begin": 110100480,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 244158,
+        "begin": 115343360,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 244163,
+        "begin": 113246208,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 245161,
+        "begin": 118489088,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 245169,
+        "begin": 116391936,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 246163,
+        "begin": 121634816,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 246169,
+        "begin": 119537664,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 248156,
+        "begin": 123731968,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 248160,
+        "begin": 122683392,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 249163,
+        "begin": 126877696,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 249168,
+        "begin": 124780544,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 250168,
+        "begin": 130023424,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 250174,
+        "begin": 127926272,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 251164,
+        "begin": 133169152,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 251170,
+        "begin": 131072000,
+        "len": 2097152,
+        "ms": 3
+      },
+      {
+        "at": 253160,
+        "begin": 136314880,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 253164,
+        "begin": 134217728,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 254169,
+        "begin": 137363456,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 255170,
+        "begin": 140509184,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 256166,
+        "begin": 142606336,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 259168,
+        "begin": 147849216,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 260178,
+        "begin": 149946368,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 260185,
+        "begin": 148897792,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 261169,
+        "begin": 152043520,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 261175,
+        "begin": 150994944,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 262181,
+        "begin": 154140672,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 262187,
+        "begin": 153092096,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 263177,
+        "begin": 157286400,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 263182,
+        "begin": 155189248,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 264176,
+        "begin": 159383552,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 264181,
+        "begin": 158334976,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 265177,
+        "begin": 162529280,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 265182,
+        "begin": 160432128,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 266178,
+        "begin": 164626432,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 266184,
+        "begin": 163577856,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 268171,
+        "begin": 167772160,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 268176,
+        "begin": 165675008,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 269176,
+        "begin": 170917888,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 269181,
+        "begin": 168820736,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 271172,
+        "begin": 174063616,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 271181,
+        "begin": 171966464,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 272184,
+        "begin": 177209344,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 272189,
+        "begin": 175112192,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 274182,
+        "begin": 179306496,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 274190,
+        "begin": 178257920,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 275186,
+        "begin": 182452224,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 275194,
+        "begin": 180355072,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 276182,
+        "begin": 185597952,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 276186,
+        "begin": 183500800,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 277183,
+        "begin": 187695104,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 277188,
+        "begin": 186646528,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 278181,
+        "begin": 190840832,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 278186,
+        "begin": 188743680,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 280182,
+        "begin": 195035136,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 280187,
+        "begin": 191889408,
+        "len": 3145728,
+        "ms": 1
+      },
+      {
+        "at": 281188,
+        "begin": 198180864,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 281193,
+        "begin": 196083712,
+        "len": 2097152,
+        "ms": 2
+      },
+      {
+        "at": 283181,
+        "begin": 201326592,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 283186,
+        "begin": 199229440,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 284199,
+        "begin": 205520896,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 284206,
+        "begin": 202375168,
+        "len": 3145728,
+        "ms": 2
+      },
+      {
+        "at": 286185,
+        "begin": 208666624,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 286190,
+        "begin": 206569472,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 288186,
+        "begin": 211812352,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 288192,
+        "begin": 209715200,
+        "len": 2097152,
+        "ms": 1
+      },
+      {
+        "at": 289199,
+        "begin": 213909504,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 289206,
+        "begin": 212860928,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 290198,
+        "begin": 216006656,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 290207,
+        "begin": 214958080,
+        "len": 1048576,
+        "ms": 2
+      },
+      {
+        "at": 292195,
+        "begin": 217055232,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 292200,
+        "begin": 219152384,
+        "len": 1048576,
+        "ms": 1
+      },
+      {
+        "at": 292204,
+        "begin": 218103808,
+        "len": 1048576,
+        "ms": 1
+      }
+    ]
+  },
+  "processes": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 103,
+      "privateMB": 73
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 197,
+      "privateMB": 1086
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 11
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 1021,
+      "privateMB": 1190
+    }
+  ]
+}

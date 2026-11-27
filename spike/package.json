@@ -1,0 +1,45 @@
+{
+  "name": "epw-spike",
+  "version": "1.0.0",
+  "description": "Phase 0 spike (throwaway)",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "pdf": "electron . --page=pdf",
+    "input": "electron . --page=input",
+    "test:cm": "node tests/cm-line-separator.mjs",
+    "test:input": "node tests/input-auto.mjs",
+    "dist": "electron-builder --win portable"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.1"
+  },
+  "private": true,
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  },
+  "build": {
+    "appId": "local.epw.spike",
+    "productName": "EPW Spike",
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "renderer/**",
+      "node_modules/pdfjs-dist/build/**",
+      "node_modules/pdfjs-dist/wasm/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "portable"
+    }
+  }
+}

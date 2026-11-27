@@ -1,0 +1,171 @@
+{
+  "pdf": "01 - Selected Letters I (1911-1924) 01.pdf",
+  "transport": "ipc",
+  "devicePixelRatio": 2,
+  "viewWidth": 1272,
+  "steps": [
+    {
+      "label": "open document",
+      "ms": 147,
+      "diskMB": 9.58
+    },
+    {
+      "label": "page 1 fit-width (first render)",
+      "ms": 45,
+      "diskMB": 0
+    },
+    {
+      "label": "page 2 fit-width (next page)",
+      "ms": 45,
+      "diskMB": 1
+    },
+    {
+      "label": "page 3 fit-width (next page)",
+      "ms": 31,
+      "diskMB": 0
+    },
+    {
+      "label": "page 4 fit-width (next page)",
+      "ms": 74,
+      "diskMB": 1
+    },
+    {
+      "label": "page 5 fit-width (next page)",
+      "ms": 43,
+      "diskMB": 1
+    },
+    {
+      "label": "page 6 fit-width (next page)",
+      "ms": 84,
+      "diskMB": 2
+    },
+    {
+      "label": "page 53 fit-width (jump)",
+      "ms": 64,
+      "diskMB": 5
+    },
+    {
+      "label": "page 105 fit-width (jump)",
+      "ms": 116,
+      "diskMB": 7
+    },
+    {
+      "label": "page 189 fit-width (jump)",
+      "ms": 98,
+      "diskMB": 7
+    },
+    {
+      "label": "page 1 again (re-render)",
+      "ms": 7,
+      "diskMB": 0
+    },
+    {
+      "label": "page 1 at 300% full canvas",
+      "ms": 16,
+      "diskMB": 0
+    },
+    {
+      "label": "page 1 at 300% visible tile only",
+      "ms": 15,
+      "diskMB": 0,
+      "megapixels": 3
+    }
+  ],
+  "numPages": 210,
+  "page1": {
+    "widthPt": 546,
+    "heightPt": 792,
+    "images": [
+      {
+        "w": 1736,
+        "h": 2520
+      }
+    ],
+    "approxDpi": 229
+  },
+  "memoryBeforeCleanup": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 145,
+      "privateMB": 114
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 165,
+      "privateMB": 1392
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 12
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 307,
+      "privateMB": 700
+    }
+  ],
+  "memoryAfterCleanup": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 145,
+      "privateMB": 114
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 130,
+      "privateMB": 788
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 12
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 294,
+      "privateMB": 687
+    }
+  ],
+  "mainStats": {
+    "requests": 0,
+    "rangeRequests": 0,
+    "fullRequests": 0,
+    "bytesRead": 36260399,
+    "ipcReads": 34
+  },
+  "processes": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 145,
+      "privateMB": 114
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 130,
+      "privateMB": 788
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 12
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 294,
+      "privateMB": 687
+    }
+  ]
+}

@@ -41,7 +41,7 @@ edit takes a few milliseconds. The PDF is the only large-data concern.
 | Persistence | **JSON files** in `%APPDATA%\EpubProofreader\`, written atomically | The data is tiny. SQLite would only add native-module build friction. |
 | Logging | `electron-log` → `%APPDATA%\EpubProofreader\logs\` | |
 | Tests | **Vitest** (core + main), **fast-check** (property tests), **Playwright for Electron** (E2E smoke) | |
-| Packaging | **electron-builder** — portable `.exe` and/or NSIS installer | |
+| Packaging | **electron-builder** — per-user NSIS installer (main), portable `.exe` (extra) | The portable format unpacks itself on every start (~10 s, Phase 0). |
 
 Rejected:
 - **Tauri**: smaller binary, but file/save logic would live in Rust behind an IPC layer — a second language with no benefit here.
@@ -97,14 +97,16 @@ normalize markup. So the visual editor:
 1. Renders the projection into a `contenteditable` root (the browser draws the caret and selection).
 2. Handles `beforeinput`, calls `preventDefault()`, and maps the event (`insertText`, `deleteContentBackward`,
    `deleteContentForward`, `deleteWordBackward`, `insertFromPaste` as plain text, `insertReplacementText`,
-   `insertParagraph`, `historyUndo`/`historyRedo`, `formatBold`/`formatItalic`) to a core edit operation.
+   `insertParagraph`) to a core edit operation. **Ctrl+Z / Ctrl+Y / Ctrl+I / Ctrl+B are handled on `keydown`**:
+   the Phase 0 spike showed that Chromium does not deliver them as `historyUndo`/`formatItalic`/… `beforeinput`
+   events when every edit is cancelled. Any `beforeinput` type that is not handled is cancelled and refused.
 3. Applies the resulting `ChangeSpec[]` to CodeMirror, re-parses, re-renders the affected block, and restores the caret
    from the logical position the operation returned.
 
 **Composition input** (IME, and on Windows also **dead keys**) is the one case where `beforeinput` cannot be cancelled.
 During composition the DOM is allowed to change. On `compositionend` the composed text is read, the block is
-re-rendered from the projection (reverting the DOM), and the text is applied as a normal `insertText`. Phase 0 verifies
-this on Windows.
+re-rendered from the projection (reverting the DOM), and the text is applied as a normal `insertText`. Verified in the
+Phase 0 spike with simulated composition (see `docs/spike-results.md` §2).
 
 ## 4. Modules and processes
 
@@ -226,9 +228,11 @@ On project open, stray `.*.epw-tmp` files from a crash are removed. Only files m
 ### 6.3. Encoding and line endings
 
 - Bytes → string with a UTF-8 decoder. A BOM, if present, is remembered and written back.
-- **Line endings**: CodeMirror normalizes line separators by default, which would rewrite CRLF files. On load we detect
-  the separator and set `EditorState.lineSeparator` to it. A file with **mixed** line endings opens read-only in the
-  visual editor, with a warning (rare; would otherwise risk a silent rewrite).
+- **Line endings**: CodeMirror normalizes line separators by default, which would rewrite CRLF files. We always set
+  `EditorState.lineSeparator.of("\n")`: CM then splits only on LF and keeps `\r` as an ordinary character, so LF, CRLF
+  and mixed files all round-trip byte-identically and **CM positions equal string offsets** (verified in Phase 0).
+  The document is always read with `state.sliceDoc()`, never `doc.toString()`. In CRLF files the `\r` characters are
+  hidden from display (`highlightSpecialChars` configuration).
 - Characters typed in the visual editor are written as UTF-8 literals, except `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`.
   **NBSP is written as `&#160;`**, matching the reference book's convention and staying visible in the source.
 
@@ -368,10 +372,13 @@ caret is kept by logical position.
 
 ## 9. PDF viewer details
 
-- **File access**: main exposes the PDF through a read-only custom protocol (`epw-pdf://<projectId>`) with HTTP `Range`
-  support. pdf.js loads it with range requests (`disableAutoFetch: true`, `disableStream: true`), so the 590 MB file is
-  never read whole into memory. If the protocol path turns out unreliable in the Phase 0 spike, the fallback is
-  `PDFDataRangeTransport` fed by IPC.
+- **File access**: pdf.js gets the PDF through a **`PDFDataRangeTransport` fed by IPC**. Main reads the requested
+  `[begin, end)` byte range with `fs` (file opened read-only) and sends it back. The first 1 MiB goes with the
+  transport; then pdf.js requests 1 MiB chunks (`disableAutoFetch: true`, `disableStream: true`), so the 590 MB file is
+  never read whole into memory. A custom protocol was rejected in Phase 0: pdf.js only issues range requests for
+  `http(s):` URLs and downloads the whole file over any other scheme.
+- **Memory**: call `page.cleanup()` for every page that leaves the render window (without it the renderer grows
+  ~10 MB per page read), and reuse a small pool of canvases instead of creating one per render.
 - **Layout**: continuous vertical scroll. Page placeholders are sized from the first page, corrected as each page's real
   viewport becomes known.
 - **Rendering**: only pages intersecting the viewport (± 1 page) are rendered, at `zoom × devicePixelRatio`. Canvases
@@ -412,6 +419,8 @@ caret is kept by logical position.
   temp-file cleanup, retry on locked files, BOM/CRLF preservation.
 - **E2E (Playwright + Electron)**, a few smoke tests: open a fixture project, edit a word, check the file on disk;
   restart, check the session is restored; check that the PDF and unrelated files have the same hashes before and after.
+  The test window is shown **inactive and off-screen, with Chromium's occlusion tracking disabled**: pdf.js draws
+  through `requestAnimationFrame`, which Chromium pauses or throttles for hidden or covered windows (Phase 0).
 - **Manual checklist** with the reference book (see `PLAN.md`, Phase 7).
 
 ## 11. Key risks
@@ -422,7 +431,7 @@ caret is kept by logical position.
 | Caret restore after re-render feels wrong | Re-render only the changed block; restore by logical position; tested in the spike. |
 | Boundary ambiguity (§7.1) surprises the user | Deterministic rules + visible atomic markers + caret linking to source. |
 | 590 MB PDF memory/latency | Range loading, visible-only rendering, tiles at high zoom, LRU memory budget; benchmarked in Phase 0 and 5. |
-| CodeMirror line-separator normalization | Detected separator set on `EditorState`; mixed line endings → visual editing read-only; corpus round-trip test. |
+| CodeMirror line-separator normalization | `lineSeparator` always `"\n"` (byte-transparent, verified); corpus round-trip test. |
 | Windows file locks | Retry with backoff; clear error status; recovery journal keeps the content. |
 | Silent data loss | Single buffer, recovery journal, write guard, original backups, external-change check. |
 
@@ -439,3 +448,7 @@ caret is kept by logical position.
 | D7 | Backups and recovery in `%APPDATA%`, not in the EPUB folder | Nothing extra ends up in the rebuilt EPUB. Only short-lived temp files touch the EPUB folder. |
 | D8 | Page-anchor-based PDF jump instead of alignment | Uses existing markup; no OCR or text matching; in scope. |
 | D9 | Bookmarks don't store zoom, scale or layout mode | Those are global view settings; a bookmark is a pair of positions. |
+| D10 | PDF loaded through an IPC `PDFDataRangeTransport`, not a custom protocol | pdf.js range-loads only `http(s):` URLs (Phase 0). |
+| D11 | CodeMirror `lineSeparator` always `"\n"` | Byte-transparent for every line-ending style, positions = string offsets (Phase 0). |
+| D12 | Undo/redo and bold/italic shortcuts on `keydown` | Chromium doesn't fire the matching `beforeinput` events when every edit is cancelled (Phase 0). |
+| D13 | NSIS installer as the main package format | Portable `.exe` adds ~10 s to every start (Phase 0). |

@@ -1,0 +1,226 @@
+{
+  "pdf": "01 - Selected Letters I (1911-1924) 01.pdf",
+  "transport": "ipc",
+  "devicePixelRatio": 1,
+  "viewWidth": 1384,
+  "steps": [
+    {
+      "label": "open document",
+      "ms": 146,
+      "diskMB": 9.58
+    },
+    {
+      "label": "page 1 fit-width (first render)",
+      "ms": 51,
+      "diskMB": 0,
+      "megapixels": 2.6
+    },
+    {
+      "label": "page 2 fit-width (next page)",
+      "ms": 45,
+      "diskMB": 1,
+      "megapixels": 4.3
+    },
+    {
+      "label": "page 3 fit-width (next page)",
+      "ms": 31,
+      "diskMB": 0,
+      "megapixels": 3.3
+    },
+    {
+      "label": "page 4 fit-width (next page)",
+      "ms": 75,
+      "diskMB": 1,
+      "megapixels": 1
+    },
+    {
+      "label": "page 5 fit-width (next page)",
+      "ms": 60,
+      "diskMB": 1,
+      "megapixels": 1.4
+    },
+    {
+      "label": "page 6 fit-width (next page)",
+      "ms": 85,
+      "diskMB": 2,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 53 fit-width (jump)",
+      "ms": 65,
+      "diskMB": 5,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 105 fit-width (jump)",
+      "ms": 117,
+      "diskMB": 7,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 189 fit-width (jump)",
+      "ms": 117,
+      "diskMB": 7,
+      "megapixels": 1.5
+    },
+    {
+      "label": "page 1 again (re-render)",
+      "ms": 15,
+      "diskMB": 0,
+      "megapixels": 2.6
+    },
+    {
+      "label": "page 1 at 300% full canvas",
+      "ms": 16,
+      "diskMB": 0,
+      "megapixels": 23.2
+    },
+    {
+      "label": "page 1 at 300% visible tile only",
+      "ms": 14,
+      "diskMB": 0,
+      "megapixels": 1.2
+    }
+  ],
+  "numPages": 210,
+  "page1": {
+    "widthPt": 546,
+    "heightPt": 792,
+    "images": [
+      {
+        "w": 1736,
+        "h": 2520
+      }
+    ],
+    "approxDpi": 229
+  },
+  "memoryBeforeCleanup": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 145,
+      "privateMB": 114
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 182,
+      "privateMB": 894
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 11
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 310,
+      "privateMB": 703
+    }
+  ],
+  "memoryAfterCleanup": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 145,
+      "privateMB": 114
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 186,
+      "privateMB": 894
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 11
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 297,
+      "privateMB": 691
+    }
+  ],
+  "soak": [
+    {
+      "pagesRead": 10,
+      "Browser": 95,
+      "GPU": 933,
+      "Utility": 11,
+      "Tab": 713
+    },
+    {
+      "pagesRead": 20,
+      "Browser": 126,
+      "GPU": 1304,
+      "Utility": 11,
+      "Tab": 702
+    },
+    {
+      "pagesRead": 30,
+      "Browser": 92,
+      "GPU": 1646,
+      "Utility": 11,
+      "Tab": 709
+    },
+    {
+      "pagesRead": 40,
+      "Browser": 109,
+      "GPU": 1989,
+      "Utility": 11,
+      "Tab": 742
+    },
+    {
+      "pagesRead": 50,
+      "Browser": 137,
+      "GPU": 998,
+      "Utility": 11,
+      "Tab": 729
+    },
+    {
+      "pagesRead": 60,
+      "Browser": 96,
+      "GPU": 1341,
+      "Utility": 11,
+      "Tab": 733
+    }
+  ],
+  "mainStats": {
+    "requests": 0,
+    "rangeRequests": 0,
+    "fullRequests": 0,
+    "bytesRead": 212421167,
+    "ipcReads": 154
+  },
+  "processes": [
+    {
+      "type": "Browser",
+      "name": "",
+      "workingSetMB": 127,
+      "privateMB": 96
+    },
+    {
+      "type": "GPU",
+      "name": "",
+      "workingSetMB": 372,
+      "privateMB": 1341
+    },
+    {
+      "type": "Utility",
+      "name": "Network Service",
+      "workingSetMB": 46,
+      "privateMB": 11
+    },
+    {
+      "type": "Tab",
+      "name": "",
+      "workingSetMB": 980,
+      "privateMB": 733
+    }
+  ]
+}
