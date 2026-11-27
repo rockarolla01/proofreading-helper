@@ -1,0 +1,201 @@
+# EPUB Proofreading Workbench — Implementation Plan
+
+Requirements: [`plan_draft.md`](plan_draft.md). Design and editing rules: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+Reference project for fixtures and manual testing: `../lovecraft-selected-letters-epub/lovecraft-selected-letters-1/`.
+
+## Goal
+
+A Windows desktop tool for proofreading an OCR-produced EPUB against its scanned PDF:
+PDF on top, visual text editor in the middle, XHTML source at the bottom, with draggable splitters. The editor fixes
+text without disturbing existing markup.
+
+**Success criterion**: comfortable side-by-side proofreading, and every save changes only the bytes the user
+intended to change.
+
+## Changes relative to the draft
+
+- **Single source of truth**: the XHTML source string. The visual editor is a projection that edits it through minimal
+  splices. This removes the sync and conflict design from draft §5.4.
+- **Added**:
+  - PDF control from the keyboard while the text editor keeps focus;
+  - continuous PDF scrolling and a reading guide;
+  - caret linking between the visual and source editors;
+  - explicit paragraph split/merge (fixes typical OCR paragraph breaks);
+  - **page-anchor → PDF page jump** using the book's existing `<a id="pageN">` markers, with a calibrated page map;
+  - external-change check before saving.
+- **Simplified**:
+  - bookmarks are two positions plus a title and note (no zoom, scale or mode);
+  - splitter sizes stored once, globally;
+  - JSON state files instead of a database;
+  - backups and recovery live in `%APPDATA%`, never in the EPUB folder;
+  - only light E2E tests for viewport behaviour.
+- **Removed**: editor-vs-editor conflict resolution (no longer possible).
+- Out of scope stays as in draft §14.
+
+## Phases
+
+Each phase ends with a runnable app (from Phase 2 on), passing tests, and a short entry in `CHANGELOG.md`.
+
+### Phase 0 — Spike (throwaway, answers the risky questions)
+
+Small Electron + Vite + TypeScript app in `spike/`, not kept as production code.
+
+- [ ] pdf.js opens the **590 MB** reference PDF through the range-capable custom protocol. Measure time to first page,
+      page-change latency at fit-width and at 300% zoom, and process memory.
+- [ ] `contenteditable` paragraph with `beforeinput` interception: plain typing, Backspace/Delete, word deletion,
+      selection replacement, paste. Test Windows layouts **EN-US, RU, and US-International (dead keys → composition)**.
+      Caret restored after re-render.
+- [ ] CodeMirror 6 round-trip: LF file and CRLF file come out byte-identical (with `lineSeparator` set).
+- [ ] `electron-builder` portable build starts on Windows 11 (and Windows 10 if available).
+
+**Exit criteria**: written notes in `docs/spike-results.md` with measurements. Go/no-go on the custom-protocol vs.
+`PDFDataRangeTransport` choice. Any change to `ARCHITECTURE.md` this requires.
+
+### Phase 1 — `core` library (no UI)
+
+The most important phase. Pure TypeScript in `src/core/`, Vitest.
+
+- [ ] Position-tracking parser on top of saxes: elements, attributes, text, entities, comments, PIs with exact source
+      ranges. Well-formedness errors with line/column.
+- [ ] EPUB package: `container.xml` → OPF → manifest, spine (with `linear`), titles from nav/NCX.
+- [ ] Projection: blocks (ARCHITECTURE §5.1), inline runs, atomic elements, whitespace collapsing, offset maps, page
+      anchors (configurable pattern, default `^page(.+)$`, plus `epub:type="pagebreak"`).
+- [ ] Logical positions (§5.5), with mapping to and from source offsets.
+- [ ] Edit operations (§7): insert (boundary rules), delete (with empty-element cleanup), replace, toggle
+      italic/bold, split, merge, plain-text paste. Each returns `ChangeSpec[]` + caret, or a refusal.
+- [ ] Lint: empty inline formatting elements, undefined named entities, page-anchor order/duplicates.
+- [ ] Tests:
+  - fixtures from the reference book (`tests/fixtures/`);
+  - the draft's 15 cases;
+  - one named test per rule in ARCHITECTURE §7;
+  - fast-check property tests (§10);
+  - opt-in corpus test over all 198 XHTML files of the reference book (`EPW_CORPUS=…`).
+
+**Exit criteria**: all tests pass. The corpus round-trip and insert-then-delete tests are byte-identical for every file and
+block of the reference book.
+
+### Phase 2 — Shell, projects, EPUB navigation
+
+- [ ] electron-vite project structure (ARCHITECTURE §4), strict TS, ESLint, typed IPC in `src/shared/ipc.ts`.
+- [ ] Main window with three vertical panes and two splitters. Window bounds and splitter sizes persisted.
+- [ ] New project (choose PDF + EPUB folder, name). Open a recent project. Reopen the last project on start.
+- [ ] Project store (`app-state.json`, `projects/<id>.json`) with atomic writes and a schema version.
+- [ ] Document list in spine order (title + file name), next/previous document.
+- [ ] Middle pane shows the projection **read-only** (rendering only). Bottom pane shows the source **read-only**.
+- [ ] Logging to `%APPDATA%\EpubProofreader\logs\`.
+
+**Exit criteria**: open the reference book, browse every spine document in both panes, restart → the same document and
+layout come back.
+
+### Phase 3 — Source editor and save pipeline
+
+- [ ] CodeMirror 6: XML highlighting, line numbers, search/replace within the document, lint diagnostics from `core`
+      (errors and warnings), detected line separator and BOM.
+- [ ] Session layer: open documents kept in memory (dirty / valid / saved-hash), switching documents keeps drafts.
+- [ ] Main-process save pipeline (§6.2): write guard, external-change check with the three-choice dialog, original
+      backup, rolling history (10), temp + fsync + rename with retry, cleanup of stray temp files.
+- [ ] Autosave (1.5 s debounce, valid only), save on document switch and on close, Ctrl+S. Status bar *Saving / Saved /
+      Error / Invalid — not saved*.
+- [ ] Recovery journal (§6.4) and the restore dialog on startup. Close dialog when invalid drafts exist.
+- [ ] Main-process tests in temp dirs (§10).
+
+**Exit criteria**: source editing is safe on its own. Kill the process mid-edit → the draft is offered on the next start.
+An invalid draft is never written. Files outside the writable set cannot be written (tested).
+
+### Phase 4 — Visual editor
+
+- [ ] Render the projection editable (`contenteditable` root, our stylesheet, atomic markers incl. page markers `⟨30⟩`).
+- [ ] `beforeinput` → `core` edit operations → CodeMirror transaction → block re-render → caret restore. Composition
+      handling. Event types not handled are refused, never passed through.
+- [ ] Undo/redo routed to CodeMirror history.
+- [ ] Ctrl+I / Ctrl+B on a selection and as a pending mark. Enter = split, Backspace/Delete at a block edge = merge
+      (with the attribute confirmation).
+- [ ] Read-only banner while the source is invalid.
+- [ ] Single-line / multi-line modes, display scale; position kept on change (§8).
+- [ ] Current-block highlight, paragraph N/M indicator, next/previous paragraph, caret linking with the source (both
+      directions, can be switched off).
+- [ ] Show invisibles. Optional block gutter labels.
+- [ ] E2E smoke test: edit a word inside `<i>` in a fixture project → exact bytes on disk.
+
+**Exit criteria**: a full chapter of the reference book can be proofread with visual editing only. `git diff` of the
+EPUB folder shows only the intended changes.
+
+### Phase 5 — PDF viewer
+
+- [ ] pdf.js through the protocol decided in Phase 0, worker enabled.
+- [ ] Continuous scroll, visible-only rendering, high-zoom tiles, LRU memory budget (§9).
+- [ ] Zoom in/out, fit page, fit width, zoom display, Ctrl+wheel around the cursor, drag pan, go to page.
+- [ ] View state `(pageIndex, topFraction, leftFraction, zoom)`; resizing the pane keeps the top edge anchored.
+      Persisted per project.
+- [ ] Keyboard control while focus stays in the editors: Alt+↑/↓ step scroll, Alt+PgUp/PgDn page, Alt+Home/End, step
+      adjust Alt+[ / Alt+]. Optional reading guide band.
+- [ ] Page map: segments, **Calibrate here**, Ctrl+J (PDF to the caret's printed page), optional follow mode.
+- [ ] Benchmark with the 590 MB PDF; record the results next to the Phase 0 measurements.
+
+**Exit criteria**: proofreading a chapter needs no mouse for the PDF. After calibration, Ctrl+J lands on the right page
+across the whole reference book, including after the illustration plates.
+
+### Phase 6 — Bookmarks and full session restore
+
+- [ ] Bookmarks: title, note, EPUB `LogicalPosition` + scroll, PDF view state, created/updated time. Create (Ctrl+D),
+      edit, delete, list panel, go to.
+- [ ] Session restore on startup: project, document, caret, scroll positions in both panes, PDF view, layout, modes.
+- [ ] Tests: store round-trip, restoring a position by `id` and by index fallback after the document changed.
+
+**Exit criteria**: restart the app in the middle of a chapter → you are exactly where you left off.
+
+### Phase 7 — Polish and verification
+
+- [ ] Keyboard map review (below). Status bar polish, error messages for every refusal.
+- [ ] Final E2E: hash every file in the EPUB folder and the PDF before a session. Edit a few documents. Check that
+      only those documents changed and the PDF hash is identical.
+- [ ] Manual checklist with the reference book:
+  - long paragraphs (Section0019) in both modes and at several scales;
+  - the footnote section (`aside`, back-links);
+  - errata pages (`span.errataPage`);
+  - signatures with `br`;
+  - poems;
+  - the contents page with links;
+  - illustration pages;
+  - merge of a paragraph split at a page anchor;
+  - typing on both sides of a page marker.
+- [ ] Packaging: portable `.exe` (+ optional NSIS installer), app icon, version shown in About.
+- [ ] Short `README.md`: installing, creating a project, the keyboard map, where backups and recovery data live.
+
+**Exit criteria**: the reference book can be proofread end to end in daily use.
+
+### Phase 8 — Optional extras (only if wanted after real use)
+
+- Proofreading progress: mark a block/document as checked, "next unchecked", per-chapter counters.
+- Highlight mixed-script words (e.g. Latin/Cyrillic homoglyphs) and other suspicious characters.
+- Book-wide find with manual *replace next* (each replacement confirmed — no automatic correction).
+- Spellcheck through Electron's built-in Windows spellchecker (offline).
+- PDF image filters: contrast and invert.
+
+## Default keyboard map (to be refined in Phase 7)
+
+| Keys | Action |
+|---|---|
+| Ctrl+S | Save now |
+| Ctrl+Z / Ctrl+Y | Undo / redo (shared by both editors) |
+| Ctrl+I / Ctrl+B | Italic / bold |
+| Alt+↑ / Alt+↓ | PDF step scroll (focus stays in the editor) |
+| Alt+PgUp / Alt+PgDn | PDF previous / next page |
+| Alt+[ / Alt+] | Smaller / larger PDF step |
+| Ctrl+Alt+= / Ctrl+Alt+- / Ctrl+Alt+0 | PDF zoom in / out / fit width |
+| Ctrl+J | PDF to the caret's printed page |
+| Ctrl+↑ / Ctrl+↓ | Previous / next paragraph |
+| Ctrl+PgUp / Ctrl+PgDn | Previous / next document |
+| Ctrl+= / Ctrl+- | EPUB display scale |
+| Ctrl+L | Toggle single-line / multi-line |
+| Ctrl+D | New bookmark |
+| Ctrl+Shift+8 | Show invisibles |
+| F6 | Cycle focus PDF → visual → source |
+
+## Working agreements for implementation
+
+- Keep the app runnable after every phase. Commit per completed checklist item or a coherent group of items.
+- No document-manipulation logic in UI code. It belongs in `src/core/` with tests.
+- A behaviour not covered by ARCHITECTURE §7 is **refused** until a rule is written down and tested.
+- Any deviation from `ARCHITECTURE.md` updates that document (and its decision log) in the same commit.
+- Don't add features from the draft's out-of-scope list.

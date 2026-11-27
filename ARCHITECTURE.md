@@ -1,0 +1,441 @@
+# EPUB Proofreading Workbench — Architecture
+
+Status: proposed (before Phase 0). Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
+
+This document records the technology choices, the core design, and the exact editing rules. The editing rules are the part
+most likely to be got wrong, so they are specified precisely and every rule has a test (see §10).
+
+---
+
+## 1. Context and assumptions
+
+- Single user, Windows 10/11, fully offline.
+- Input: an **extracted EPUB directory** + a **scanned PDF** (raster page images). Reference project:
+  `../lovecraft-selected-letters-epub/lovecraft-selected-letters-1/` (`src/` = EPUB, `pdf_source/` = PDFs).
+- The EPUB files are **not edited by any other tool while the app is open**. We still detect on-disk changes before writing
+  (cheap hash check), but there is no live file watching or merging.
+- Content documents are well-formed **EPUB 3 XHTML**, UTF-8. The reference book (Sigil 2.7):
+  - 198 XHTML files, largest 35 KB; one `<p>` per source line; LF line endings; no BOM.
+  - Entities: only `&amp;` and `&#160;`. No DTD-dependent named entities.
+  - Inline markup: `i`, `b`, `a`, `span class=…`, `sup`, `br`, `img`. Block classes carry the layout (`letterSignature1`,
+    `poemLeft`, `errataItem`, …).
+  - **Printed page anchors inside paragraphs**: `…wearing <a id="page30"></a>shockingly…` (362 anchors, arabic and roman,
+    e.g. `pagexxviii`).
+  - Footnotes: `<aside epub:type="footnote">` with back-links.
+  - PDF: 590 MB high-resolution JPEG scans (and a 48 MB compressed copy).
+
+Documents are small, so **performance of the document layer is a non-issue**: re-parsing a whole chapter after every
+edit takes a few milliseconds. The PDF is the only large-data concern.
+
+## 2. Technology stack
+
+| Concern | Choice | Rationale |
+|---|---|---|
+| Desktop shell | **Electron** (current stable) + **electron-vite** | One language (TypeScript) end to end; direct Node `fs`; mature on Windows. Binary size is irrelevant for a personal tool. |
+| Language | **TypeScript**, `strict` | Required by the draft; the core library depends on precise types for offsets/positions. |
+| PDF rendering | **pdf.js** (`pdfjs-dist`) with its web worker | Robust JPEG/JBIG2/CCITT decoding, range loading for huge files, full control of canvas rendering. |
+| Source editor | **CodeMirror 6** + `@codemirror/lang-xml`, `@codemirror/lint`, `@codemirror/search` | Highlighting, line numbers, search, diagnostics, and a history that also serves visual edits. **Its document is the single source of truth.** |
+| XML parsing | **saxes** (strict, namespace-aware, reports positions) | Gives exact source offsets for every token; well-formedness errors with line/column. |
+| Visual editor | **Custom module**, imperative DOM (no framework inside it) | No WYSIWYG library preserves markup byte-for-byte (see §3.3). |
+| UI chrome | **React** (toolbars, dialogs, bookmark list, status bar) | Familiar and simple; it never owns editor DOM. |
+| Persistence | **JSON files** in `%APPDATA%\EpubProofreader\`, written atomically | The data is tiny. SQLite would only add native-module build friction. |
+| Logging | `electron-log` → `%APPDATA%\EpubProofreader\logs\` | |
+| Tests | **Vitest** (core + main), **fast-check** (property tests), **Playwright for Electron** (E2E smoke) | |
+| Packaging | **electron-builder** — portable `.exe` and/or NSIS installer | |
+
+Rejected:
+- **Tauri**: smaller binary, but file/save logic would live in Rust behind an IPC layer — a second language with no benefit here.
+- **WPF/WinUI (AvalonEdit + PDFium)**: good PDF and code editing, but no rich-text control that round-trips XHTML;
+  FlowDocument/RichTextBox normalize markup.
+- **Qt / PySide6**: `QTextEdit` HTML import normalizes markup — same problem.
+- **ProseMirror / TipTap / TinyMCE / Quill**: schema-based parse → serialize round trip; drops or rewrites unknown
+  markup and whitespace. Incompatible with byte-level preservation.
+
+## 3. Core design: one buffer, one source of truth
+
+### 3.1. The principle
+
+For each open XHTML document there is exactly **one piece of state: the source text**, held in a CodeMirror
+`EditorState`. Everything else is derived from it:
+
+```
+                      ┌──────────────────────────────┐
+  source edit  ─────► │  CodeMirror document (string) │ ◄───── visual edit = ChangeSpec[]
+                      └──────────────┬───────────────┘        (minimal splices on the source)
+                                     │ parse (saxes, ~ms)
+                                     ▼
+                      ┌──────────────────────────────┐
+                      │  Projection (read-only model) │  blocks, inline runs, offset maps
+                      └──────────────┬───────────────┘
+                                     │ render (changed blocks only)
+                                     ▼
+                              Visual editor DOM
+```
+
+Consequences:
+- **No synchronization problem and no editor-vs-editor conflicts**: there is nothing to reconcile.
+- **No serialization ever.** Visual edits are computed as `{from, to, insert}` splices on the source string. Bytes
+  outside the splice — whitespace, attribute order, quoting, the XML declaration, line endings — are never touched.
+- **Opening and saving an unchanged document is byte-identical** by construction.
+- **Undo/redo** is CodeMirror history; visual and source edits share one stack (each visual edit = one transaction, so
+  undo granularity is the same as in a normal editor).
+
+### 3.2. Invalid source
+
+When the source is not well-formed:
+- Diagnostics appear in the source editor (lint gutter + underline) and in the status bar.
+- The visual editor keeps showing the **last valid projection**, marked read-only, with the banner
+  *"Source has errors (line N) — visual editing paused"*.
+- Autosave **does not write** the file (an invalid file is never written to the EPUB). The draft is kept in memory and
+  in the recovery journal (§6.4).
+- As soon as the source parses again, the projection is rebuilt and visual editing resumes.
+
+### 3.3. Why the visual editor intercepts input instead of using a library
+
+A raw `contenteditable` mutates the DOM unpredictably (`<span style>`, `<br>`, merged nodes), and WYSIWYG libraries
+normalize markup. So the visual editor:
+1. Renders the projection into a `contenteditable` root (the browser draws the caret and selection).
+2. Handles `beforeinput`, calls `preventDefault()`, and maps the event (`insertText`, `deleteContentBackward`,
+   `deleteContentForward`, `deleteWordBackward`, `insertFromPaste` as plain text, `insertReplacementText`,
+   `insertParagraph`, `historyUndo`/`historyRedo`, `formatBold`/`formatItalic`) to a core edit operation.
+3. Applies the resulting `ChangeSpec[]` to CodeMirror, re-parses, re-renders the affected block, and restores the caret
+   from the logical position the operation returned.
+
+**Composition input** (IME, and on Windows also **dead keys**) is the one case where `beforeinput` cannot be cancelled.
+During composition the DOM is allowed to change. On `compositionend` the composed text is read, the block is
+re-rendered from the projection (reverting the DOM), and the text is applied as a normal `insertText`. Phase 0 verifies
+this on Windows.
+
+## 4. Modules and processes
+
+```
+src/
+  core/            Pure TypeScript. No DOM, no Node. 100% unit-tested.
+    epub/          container.xml, OPF (manifest, spine), nav/NCX titles
+    xhtml/         position-tracking parser, validation, lint (empty inline elements, etc.)
+    projection/    blocks, inline runs, display text, offset maps, page anchors
+    edit/          edit operations → ChangeSpec[] + new logical caret
+    position/      logical positions (doc, block, offset), stable across re-parse
+  main/            Electron main process
+    project-store  app-state.json, projects/<id>.json
+    epub-fs        reading the EPUB dir; write guard; atomic save; backups; recovery journal
+    pdf-protocol   read-only range-capable file protocol for pdf.js
+    ipc            typed IPC handlers (single shared interface in src/shared/ipc.ts)
+  preload/         contextBridge exposing the typed IPC API (contextIsolation on, nodeIntegration off)
+  renderer/
+    shell/         layout, splitters, toolbars, status bar, dialogs (React)
+    pdf/           PDF viewer (imperative, canvas)
+    visual/        visual editor (imperative, beforeinput)
+    source/        CodeMirror setup, lint, caret linking
+    session/       open documents, dirty/valid state, autosave scheduling, view-state capture/restore
+  shared/          types shared by main and renderer
+tests/
+  fixtures/        XHTML fixtures taken from the reference book + a mini EPUB directory
+```
+
+The **main process owns every filesystem write**. The renderer never gets a generic "write file" call — only
+`saveDocument(projectId, href, content, expectedHash)`, which goes through the write guard (§6.1).
+
+## 5. The projection model
+
+### 5.1. Blocks
+
+A **block** is a paragraph-like element: one unit for navigation ("paragraph N of M") and display.
+
+- Block elements: `p`, `h1`–`h6`, `li`, `dt`, `dd`, `td`, `th`, `figcaption`, `caption`, `pre`, and **leaf** containers
+  (`div`, `blockquote`, `aside`, `section`, `figure`, `nav`, `header`, `footer`) — leaf meaning no block children.
+- A container with **both** block children and direct non-whitespace text is a mixed block. Its direct text is shown
+  **read-only** with the note "edit in source". This is rare, and it is safer than guessing.
+- Everything under `<head>` is ignored by the visual editor (source editor only).
+- Block identity: `(documentHref, blockIndex)` plus the element `id` when present. Saved positions use both. On restore,
+  the `id` is preferred and the index is the fallback.
+
+### 5.2. Inline content and display text
+
+Each block becomes a sequence of **inline runs**:
+
+| Source | Display | Editable? |
+|---|---|---|
+| Text node | Text (whitespace collapsed, §5.3) | Yes |
+| `i`, `em` | Italic | Contents yes |
+| `b`, `strong` | Bold | Contents yes |
+| `sup`, `sub`, `span`, `small`, `u`, `q`, `abbr`, other inline | Rendered semantically (`sup` raised, others plain) | Contents yes |
+| `a[href]` | Underlined link | Contents yes (link text), the tag no |
+| `a[id]` with no content — **page anchor** (`id` matches `^page(.+)$`) or `epub:type="pagebreak"` | **Atomic marker** `⟨30⟩` | No — atomic |
+| Other empty elements with an `id` (plain anchors) | Small atomic marker `⚓` | No — atomic |
+| `br` | `↵` glyph + line break | No — atomic (Enter inside a block does not create `br`, §7.6) |
+| `img`, `svg` | `[image: file.jpg]` placeholder | No — atomic |
+| Comments, processing instructions | Hidden; preserved | — |
+
+Book CSS is **not** loaded. It can hide text (`display:none`, `.hidden`) or change the layout. The visual editor shows
+semantics only, using its own small stylesheet. Optional per-block gutter label (`p.letterSignature1`) can be toggled
+to check the structure.
+
+### 5.3. Whitespace
+
+- XML whitespace (`\x20 \t \r \n`) runs inside a block display as **one space**. Leading and trailing whitespace of a
+  block is not displayed.
+- Each displayed collapsed space maps to its **entire source run**.
+- `U+00A0`, `U+00AD`, `U+200B`, and other non-XML-whitespace characters are **not** collapsed. With "show invisibles"
+  on, they are drawn as visible marks.
+
+### 5.4. Offset maps
+
+Every displayed character maps to a source range `[from, to)`:
+- A plain character maps to its 1–4 UTF-16 code units in the source.
+- An entity (`&amp;`, `&#160;`) maps the single displayed character to the whole reference.
+- A collapsed space maps to the whole whitespace run.
+
+A **display position** (a caret between two displayed characters, or next to an atomic marker) maps to a *set* of
+candidate source offsets, because several tag boundaries can sit at the same visual point (`Some |<i>|important`). The
+insertion rules (§7.1) choose one.
+
+### 5.5. Positions
+
+`LogicalPosition = { href, blockIndex, blockId?, offset, affinity: 'before' | 'after' }`, where `offset` is in display
+characters. Positions are what gets stored (session, bookmarks) and what the edit operations return. They survive
+re-parsing because they don't refer to DOM nodes or source offsets.
+
+## 6. Files, saving and recovery
+
+### 6.1. Write guard
+
+The main process computes the writable set when a project is opened: the manifest items with media-type
+`application/xhtml+xml`, resolved with `realpath` and required to lie under the EPUB root. Any other write request is
+rejected and logged. The PDF is opened with `fs.open(path, 'r')` only. It is never in any writable set.
+
+### 6.2. Save pipeline
+
+Triggered by: 1.5 s after the last change (debounce), switching document, closing the window/app, explicit Ctrl+S.
+Skipped when the buffer is invalid or equals the last saved content.
+
+1. Renderer sends `{href, content, expectedHash}`. `expectedHash` is the SHA-256 of the bytes on disk when loaded or
+   last saved.
+2. Main: write guard check (§6.1).
+3. Main: hash the current file on disk. If it differs from `expectedHash`, this is an **external change**. Nothing is
+   written. The UI offers *Reload from disk* / *Overwrite* / *Save my version as a copy in the backups folder*.
+4. **First modification of this file in this project**: copy the original to
+   `backups\<projectId>\originals\<relative path>` (once, never overwritten).
+5. Copy the current on-disk version to `backups\<projectId>\history\<relative path>\<timestamp>.xhtml` (keep the last 10).
+6. Write `<dir>\.<name>.epw-tmp` in the **same directory** (needed for an atomic rename on the same volume), `fsync`,
+   then `rename` over the target. Retry on `EPERM`/`EBUSY` (antivirus, indexer): 5 tries, backoff from 50 ms.
+7. Return the new hash. The status bar shows *Saving… / Saved / Error: …*.
+
+On project open, stray `.*.epw-tmp` files from a crash are removed. Only files matching that exact pattern are touched.
+
+### 6.3. Encoding and line endings
+
+- Bytes → string with a UTF-8 decoder. A BOM, if present, is remembered and written back.
+- **Line endings**: CodeMirror normalizes line separators by default, which would rewrite CRLF files. On load we detect
+  the separator and set `EditorState.lineSeparator` to it. A file with **mixed** line endings opens read-only in the
+  visual editor, with a warning (rare; would otherwise risk a silent rewrite).
+- Characters typed in the visual editor are written as UTF-8 literals, except `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`.
+  **NBSP is written as `&#160;`**, matching the reference book's convention and staying visible in the source.
+
+### 6.4. Recovery journal
+
+While a document has unsaved changes (valid or not), the renderer sends a snapshot to main every 2 s. Main writes it to
+`recovery\<projectId>\<relative path>.json` as `{content, baseHash, savedAt}`. The snapshot is deleted after a
+successful save of that content. On startup, any remaining snapshots are offered for restore or discard, per file, with
+a diff preview against disk.
+
+Closing the app while some document holds an **invalid** draft: the dialog asks *keep the draft for the next session /
+discard it / cancel close*. An invalid draft is never written into the EPUB.
+
+### 6.5. State files
+
+`%APPDATA%\EpubProofreader\`:
+- `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
+  id, recent projects, global view settings (EPUB scale, layout mode, show invisibles, …).
+- `projects\<id>.json`:
+  ```ts
+  { schemaVersion: 1, id, name, pdfPath, epubRoot,
+    pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number }[] },
+    pdfView:  { pageIndex, topFraction, leftFraction, zoom: number | 'fit-width' | 'fit-page' },
+    epubView: { position: LogicalPosition, scrollTopFraction },
+    bookmarks: Bookmark[],
+    progress?: { [href]: number[] /* checked block indices */ } }
+  ```
+- All of them are written with the same temp-and-rename routine, debounced 1 s. Each file carries a schema version so
+  later migrations are possible.
+
+## 7. Editing rules (the specification)
+
+Every operation is a pure function `(source, projection, input) → { changes: ChangeSpec[], caret: LogicalPosition }`
+or a refusal with a user-facing reason. A refusal changes nothing and is shown in the status bar.
+
+### 7.1. Insertion point at a boundary
+
+When the caret has several candidate source offsets (§5.4):
+
+1. **Replacing a selection**: insert at the start of the first selected text run, inside its elements.
+   `Some <i>[important]</i>` + "very important" → `Some <i>very important</i>`.
+2. **Collapsed caret**: insert at the **end of the text run to the left**, inside its elements (Word-like "inherit from
+   the left"). `<i>word</i>| next` + "s" → `<i>words</i> next`.
+3. **Never extend into or out of a link**: if the left run is inside an `<a>` and the right one isn't, insert after
+   `</a>`. Typing never extends a link's text unless the caret is strictly inside it.
+4. **Atomic element on the left** (page marker, `br`, image): insert immediately after that element, at its level.
+   A caret just before an atomic element follows rule 2 (end of the run on the left). With the source
+   `wearing <a id="page30"></a>shockingly` (displayed `wearing ⟨30⟩shockingly`):
+   - caret after the marker, type "x" → `wearing <a id="page30"></a>xshockingly`;
+   - caret before the marker, type "x" → `wearing x<a id="page30"></a>shockingly`.
+5. **Start of block** (no left run): insert at the start of the first text run, inside its elements, except that rule 3
+   still applies to links.
+6. **Pending format**: Ctrl+I / Ctrl+B with a collapsed caret toggles a pending mark. The next insertion is wrapped
+   in (or split out of) `<i>`/`<b>`. The pending mark is cleared when the caret moves.
+
+### 7.2. Deletion
+
+- Deletion inside one text run removes the source range of the deleted display characters. An entity or a collapsed
+  whitespace run is deleted whole.
+- Deletion across inline boundaries **within one block** removes the text in each affected run. Tags stay.
+- **Empty-element cleanup**: after a deletion, an inline formatting element (`i`, `em`, `b`, `strong`, `u`, `small`, and
+  `span` *without* attributes) whose content became empty is removed together with its tags. Elements that carry any
+  attribute other than `class` (an `id` especially), `a`, `sup`, `sub`, and atomic elements are **never** removed by
+  cleanup. A `span class=…` that becomes empty is kept, and a lint warning is shown for it.
+- Backspace/Delete next to an atomic marker selects it first (highlighted). A second keypress deletes it — except page
+  anchors and `id`-anchors, which **cannot be deleted from the visual editor** (refusal: "anchor — edit in source").
+- A selection spanning **several blocks** is refused for deletion/replacement ("cross-paragraph edit — use merge or the
+  source editor"). Merges are explicit (§7.5).
+
+### 7.3. Bold / italic toggle on a selection
+
+The selection must be within one block. "Italic" means `i` or `em`; "bold" means `b` or `strong`. New wrappers use
+`<i>`/`<b>` (the reference book's convention).
+
+- **All selected text already italic → remove**:
+  - selection covers the whole element's content → unwrap (remove the start and end tags, keep the content);
+  - partial → split: `<i>a[b]c</i>` → `<i>a</i>b<i>c</i>`. Copies of the element keep its attributes except `id`
+    (the `id` stays on the first part).
+- **Otherwise → add**: wrap each maximal selected range of sibling nodes separately so no tag crosses another:
+  `x[y<b>z]w</b>` → `x<i>y</i><b><i>z</i>w</b>`.
+- An operation that would produce an empty element doesn't produce it. Adjacent identical wrappers are **not**
+  merged (that would rewrite existing markup).
+
+### 7.4. Escaping
+
+Inserted text is escaped as in §6.3. Pasted content is always taken as **plain text**. Line breaks in pasted text
+become spaces (multi-paragraph paste is refused, with a message suggesting the source editor).
+
+### 7.5. Merge blocks
+
+Backspace at the start of block N+1, or Delete at the end of block N, when both are **siblings with the same tag**:
+- Delete the source from block N's end tag through block N+1's start tag (`</p>\n    <p class="x">`), including the
+  inter-block whitespace.
+- If the junction has no whitespace on either side, insert one space. The result is visible immediately and can be
+  undone.
+- If block N+1 has attributes different from block N's (another `class`, an `id`), a confirmation lists exactly what will
+  be dropped. Nothing is dropped silently.
+- Inline elements open at the end of N or the start of N+1 are left as they are (they are closed and opened within
+  their own blocks, so the result is still well-formed).
+- Different tags or non-sibling blocks → refusal.
+
+### 7.6. Split block
+
+Enter at a caret inside block B:
+- At the caret, close the open inline elements, close B, copy B's leading source whitespace (newline + indentation),
+  open a new element with B's tag and attributes **minus `id`**, and reopen the inline elements (minus `id`).
+- An inline element is not reopened if the caret is at its end, and not closed-and-left-empty if the caret is at its start
+  — no empty elements.
+- Enter at the very end or start of a block creates no empty paragraph (refusal: "empty paragraph — use the source
+  editor"). Shift+Enter (`br`) is not supported in the visual editor.
+
+### 7.7. Source edits
+
+Any change typed in CodeMirror is just a source change. After a 250 ms debounce the document is re-parsed. If it is
+valid, the projection is rebuilt and the visual editor re-renders the blocks whose source text changed. The visual
+caret is kept by logical position.
+
+### 7.8. Lint (warnings, never blocking)
+
+- Empty inline formatting elements (`<i></i>`, `<b> </b>`, …) — the draft's explicit verification need.
+- Named entities other than the five predefined ones (invalid in EPUB 3 without a DTD).
+- Page anchors out of order or duplicated within the book (useful for the page map).
+
+## 8. Visual editor details
+
+- The whole document is rendered at once (documents are small; no virtualization).
+- **Multi-line mode**: normal wrapping. **Single-line mode**: each block `white-space: pre` on one line
+  (whitespace still collapsed by the projection), the container scrolls horizontally, and the caret is kept in view with
+  some context on both sides.
+- **Display scale**: CSS `font-size` on the container only. It never touches book files.
+- **Position kept on mode/scale change**: capture the caret's logical position and the current block's viewport-relative
+  top, re-layout, restore the selection, then restore the scroll so that block stays at the same height.
+- **Current block** is highlighted, and so is its source range in CodeMirror.
+- **Caret linking**: visual caret → CodeMirror selection at the mapped source offset, scrolled into view (focus stays in
+  the visual editor). CodeMirror caret → highlight and scroll to the containing block. Each direction can be switched off.
+- **Show invisibles** toggle: NBSP, soft hyphen, zero-width characters, tabs.
+
+## 9. PDF viewer details
+
+- **File access**: main exposes the PDF through a read-only custom protocol (`epw-pdf://<projectId>`) with HTTP `Range`
+  support. pdf.js loads it with range requests (`disableAutoFetch: true`, `disableStream: true`), so the 590 MB file is
+  never read whole into memory. If the protocol path turns out unreliable in the Phase 0 spike, the fallback is
+  `PDFDataRangeTransport` fed by IPC.
+- **Layout**: continuous vertical scroll. Page placeholders are sized from the first page, corrected as each page's real
+  viewport becomes known.
+- **Rendering**: only pages intersecting the viewport (± 1 page) are rendered, at `zoom × devicePixelRatio`. Canvases
+  above a pixel cap (≈ 24 MP) are rendered as the **visible tile only**. Rendered canvases go into an LRU cache with a
+  memory budget (≈ 400 MB). During zoom the existing canvas is CSS-scaled, and a sharp re-render follows after 150 ms.
+- **View state** = `(pageIndex, topFraction, leftFraction, zoom)`: independent of the pane size. Resizing the pane keeps
+  the **top edge** anchored. Zooming keeps the point under the mouse cursor (wheel) or the viewport center (keyboard).
+- **Panning**: drag with the left mouse button (hand tool) or the middle button. Wheel scrolls; Ctrl+wheel zooms.
+- **Reading guide** (optional): a translucent horizontal band at a fixed height in the viewport. **Step scroll**
+  (Alt+↑/↓) moves the page by a configurable step (in page units). Alt+[ / Alt+] adjust the step, so it can be set to
+  about one printed line.
+- **Page map**: EPUB page labels (from page anchors) ↔ PDF page indices via `pageMap.segments`
+  (`fromLabel`, `pdfIndexOffset`), separately for roman and arabic labels. Plates (the `Pic*.xhtml` illustrations) shift
+  the offset, hence segments. Command **"Calibrate here"**: *the PDF page shown now is the printed page of the nearest
+  preceding anchor in the EPUB* — adds or updates a segment.
+  - **Go to the PDF page of the caret** (Ctrl+J), and an optional **follow mode**: when the EPUB caret crosses a page
+    anchor, the PDF moves to that page.
+  - This is not text alignment. It uses anchors that already exist in the markup.
+
+## 10. Testing strategy
+
+- **Core (Vitest)**, heaviest coverage:
+  - Every rule in §7 has named fixture tests asserting the **exact output markup** and the resulting caret.
+  - The draft's 15 cases (§5.5 of `plan_draft.md`) are included verbatim.
+  - Fixtures are copied from the reference book: Section0019 (long paragraph, `&amp;`, italics, mid-paragraph page
+    anchor), the footnote section, errata spans, signatures with `br`, a poem block.
+- **Corpus test** (opt-in, with `EPW_CORPUS=<epub dir>`): for every XHTML file of a real book, check that
+  parse → project → no-op round-trips byte-identically, and that in every block *insert one character then delete it*
+  gives back byte-identical source.
+- **Property tests (fast-check)**: random sequences of insert/delete/toggle/split/merge on fixtures. Invariants:
+  - the result is well-formed;
+  - the display text equals the same edits applied to a plain string model;
+  - no empty formatting elements are created;
+  - every element with an `id` and every `a`/`img`/`br` is still present (unless explicitly deleted through a
+    confirmation);
+  - bytes outside the reported change ranges are unchanged.
+- **Main (Vitest, temp dirs)**: write guard, atomic save, external-change detection, backups, recovery journal,
+  temp-file cleanup, retry on locked files, BOM/CRLF preservation.
+- **E2E (Playwright + Electron)**, a few smoke tests: open a fixture project, edit a word, check the file on disk;
+  restart, check the session is restored; check that the PDF and unrelated files have the same hashes before and after.
+- **Manual checklist** with the reference book (see `PLAN.md`, Phase 7).
+
+## 11. Key risks
+
+| Risk | Mitigation |
+|---|---|
+| `beforeinput` coverage / composition (dead keys) on Windows | Phase 0 spike; composition fallback (§3.3); any event type not handled is refused, never passed through. |
+| Caret restore after re-render feels wrong | Re-render only the changed block; restore by logical position; tested in the spike. |
+| Boundary ambiguity (§7.1) surprises the user | Deterministic rules + visible atomic markers + caret linking to source. |
+| 590 MB PDF memory/latency | Range loading, visible-only rendering, tiles at high zoom, LRU memory budget; benchmarked in Phase 0 and 5. |
+| CodeMirror line-separator normalization | Detected separator set on `EditorState`; mixed line endings → visual editing read-only; corpus round-trip test. |
+| Windows file locks | Retry with backoff; clear error status; recovery journal keeps the content. |
+| Silent data loss | Single buffer, recovery journal, write guard, original backups, external-change check. |
+
+## 12. Decision log
+
+| # | Decision | Reason |
+|---|---|---|
+| D1 | Electron + TypeScript | Single language; HTML-native visual editor; mature PDF and code editor libraries. |
+| D2 | Source string is the only document state | Removes synchronization and conflicts; byte-level preservation by construction. |
+| D3 | Custom `beforeinput`-driven visual editor | WYSIWYG libraries normalize markup. |
+| D4 | Book CSS not applied in the visual editor | It can hide or rearrange text; proofreading needs semantics, not looks. |
+| D5 | Cross-block edits limited to explicit split/merge | Keeps every edit's effect predictable. |
+| D6 | JSON state files instead of SQLite | Tiny data; no native modules. |
+| D7 | Backups and recovery in `%APPDATA%`, not in the EPUB folder | Nothing extra ends up in the rebuilt EPUB. Only short-lived temp files touch the EPUB folder. |
+| D8 | Page-anchor-based PDF jump instead of alignment | Uses existing markup; no OCR or text matching; in scope. |
+| D9 | Bookmarks don't store zoom, scale or layout mode | Those are global view settings; a bookmark is a pair of positions. |
