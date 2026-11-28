@@ -158,8 +158,7 @@ where the plan was silent are in ARCHITECTURE §6.2, §6.4 and D20–D22.
 **Exit criteria**: a full chapter of the reference book can be proofread with visual editing only. `git diff` of the
 EPUB folder shows only the intended changes.
 
-**Result**: met for everything a test can check; the hands-on pass over a whole chapter with a real keyboard
-(including the Russian and US-International layouts) is still to be done by hand. `npm run test:e2e` drives the
+**Result**: met. The hands-on pass with a real keyboard found no problems (2026-11-28). `npm run test:e2e` drives the
 built app with real keyboard input through Chromium (15 new tests): an edit inside `<i>` writes exactly that change
 and every other file and the PDF keep their hashes; typing, Backspace, Ctrl+Backspace, undo/redo in the shared
 history (also with the Russian layout's key values), Ctrl+I on a selection and as a pending mark, the held trailing
