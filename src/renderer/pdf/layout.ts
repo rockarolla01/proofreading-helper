@@ -106,14 +106,17 @@ export class Layout {
   }
 }
 
-/** Scroll offsets that show a view state. The browser clamps them to the scroll range. */
-export function viewToScroll(layout: Layout, view: Pick<PdfView, 'pageIndex' | 'topFraction' | 'leftFraction'>): { top: number; left: number } {
+/**
+ * Scroll offsets that show a view state. The browser clamps them to the scroll range. In a fit mode the page
+ * is centred horizontally (`viewportWidth`): other pages of a scan can be a little wider than the one the zoom
+ * was fitted to, and the fitted page should not sit against one edge.
+ */
+export function viewToScroll(layout: Layout, view: Pick<PdfView, 'pageIndex' | 'topFraction' | 'leftFraction' | 'zoom'>, viewportWidth: number): { top: number; left: number } {
   if (layout.count === 0) return { top: 0, left: 0 };
   const i = Math.min(Math.max(0, view.pageIndex), layout.count - 1);
-  return {
-    top: Math.round(layout.tops[i]! + view.topFraction * layout.heights[i]!),
-    left: Math.round(layout.lefts[i]! + view.leftFraction * layout.widths[i]!),
-  };
+  const left =
+    typeof view.zoom === 'number' ? layout.lefts[i]! + view.leftFraction * layout.widths[i]! : layout.lefts[i]! + layout.widths[i]! / 2 - viewportWidth / 2;
+  return { top: Math.round(layout.tops[i]! + view.topFraction * layout.heights[i]!), left: Math.round(Math.max(0, left)) };
 }
 
 /** The view state at the given scroll offsets. */
@@ -199,5 +202,9 @@ export function visibleRect(layout: Layout, i: number, scrollTop: number, scroll
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
-/** Two-page spreads: a sheet clearly wider than tall holds two printed pages. */
-export const isSpread = (s: Size): boolean => s.width > s.height * 1.15;
+/**
+ * Two-page spreads: a sheet wider than tall holds two printed pages. The reference scan's spreads are cropped
+ * anywhere from 1.02 to 1.37 times as wide as tall; its single pages (plates, a page scanned alone) are
+ * portrait. A landscape plate counts as a spread, which does no harm: it has no page number to calibrate.
+ */
+export const isSpread = (s: Size): boolean => s.width > s.height;

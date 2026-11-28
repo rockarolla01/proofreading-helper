@@ -1,0 +1,139 @@
+{
+  "date": "2026-11-28T15:32:34.611Z",
+  "pdf": "01 - Selected Letters I (1911-1924) 01.pdf",
+  "electron": "45.5.0",
+  "devicePixelRatio": 1.25,
+  "paneWidth": 1265,
+  "pages": 210,
+  "canvasBudgetMB": "default",
+  "steps": [
+    {
+      "label": "reload → document open",
+      "ms": 426
+    },
+    {
+      "label": "reload → first page drawn",
+      "ms": 593
+    },
+    {
+      "label": "next page → 2 drawn (Alt+PgDn)",
+      "ms": 132
+    },
+    {
+      "label": "next page → 3 drawn (Alt+PgDn)",
+      "ms": 66
+    },
+    {
+      "label": "next page → 4 drawn (Alt+PgDn)",
+      "ms": 117
+    },
+    {
+      "label": "next page → 5 drawn (Alt+PgDn)",
+      "ms": 84
+    },
+    {
+      "label": "next page → 6 drawn (Alt+PgDn)",
+      "ms": 102
+    },
+    {
+      "label": "jump → page 53 drawn",
+      "ms": 98
+    },
+    {
+      "label": "jump → page 105 drawn",
+      "ms": 233
+    },
+    {
+      "label": "jump → page 189 drawn",
+      "ms": 150
+    },
+    {
+      "label": "zoom to 300 % of fit width → sharp (incl. 150 ms settle)",
+      "ms": 225
+    },
+    {
+      "label": "step scroll ×10 at 300 % (Alt+↓)",
+      "ms": 51
+    }
+  ],
+  "tileAt300": {
+    "width": 4414,
+    "height": 3611,
+    "megapixels": 15.9,
+    "cssWidth": "100%",
+    "cssHeight": "100%"
+  },
+  "soak": [
+    {
+      "sheets": 10,
+      "ms": 110,
+      "memory": {
+        "Browser": 109,
+        "GPU": 1452,
+        "Utility": 12,
+        "Tab": 730
+      },
+      "canvasMB": 184
+    },
+    {
+      "sheets": 20,
+      "ms": 112,
+      "memory": {
+        "Browser": 80,
+        "GPU": 1914,
+        "Utility": 12,
+        "Tab": 758
+      },
+      "canvasMB": 260
+    },
+    {
+      "sheets": 30,
+      "ms": 115,
+      "memory": {
+        "Browser": 106,
+        "GPU": 2198,
+        "Utility": 12,
+        "Tab": 763
+      },
+      "canvasMB": 341
+    },
+    {
+      "sheets": 40,
+      "ms": 88,
+      "memory": {
+        "Browser": 124,
+        "GPU": 2535,
+        "Utility": 12,
+        "Tab": 801
+      },
+      "canvasMB": 396
+    },
+    {
+      "sheets": 50,
+      "ms": 107,
+      "memory": {
+        "Browser": 86,
+        "GPU": 1597,
+        "Utility": 12,
+        "Tab": 843
+      },
+      "canvasMB": 394
+    },
+    {
+      "sheets": 60,
+      "ms": 118,
+      "memory": {
+        "Browser": 89,
+        "GPU": 1800,
+        "Utility": 12,
+        "Tab": 894
+      },
+      "canvasMB": 396
+    }
+  ],
+  "read": {
+    "reads": 162,
+    "MB": 215.6,
+    "fileMB": 563.6
+  }
+}

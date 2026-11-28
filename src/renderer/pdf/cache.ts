@@ -7,9 +7,15 @@ export class LruBudget<K, V> {
   private used = 0;
 
   constructor(
-    private readonly budget: number,
+    private budget: number,
     private readonly evict: (key: K, value: V) => void,
   ) {}
+
+  /** Change the budget; entries over it are evicted now (except `keep`). */
+  setBudget(bytes: number, keep: ReadonlySet<K> = new Set()): void {
+    this.budget = bytes;
+    this.trim(keep);
+  }
 
   get bytes(): number {
     return this.used;

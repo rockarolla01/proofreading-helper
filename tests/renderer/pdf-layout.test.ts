@@ -54,7 +54,7 @@ describe('layout', () => {
     for (const width of [600, 900, 1400]) {
       const z = resolveZoom('fit-width', portrait, { width, height: 500 });
       const l = new Layout([portrait, portrait, portrait], z, width);
-      const s = viewToScroll(l, view);
+      const s = viewToScroll(l, view, width);
       expect(s.top).toBe(Math.round(l.tops[1]! + 0.25 * l.heights[1]!));
       const back = scrollToView(l, s.top, s.left, 'fit-width');
       expect(back.pageIndex).toBe(1);
@@ -62,9 +62,19 @@ describe('layout', () => {
     }
   });
 
+  test('fit modes centre the page when a wider page makes the content wider than the pane', () => {
+    const width = 2 * MARGIN + 720;
+    const z = resolveZoom('fit-width', portrait, { width, height: 500 });
+    const l = new Layout([portrait, { width: 600, height: 720 }], z, width);
+    expect(l.contentWidth).toBe(800 + 2 * MARGIN);
+    const s = viewToScroll(l, { pageIndex: 0, topFraction: 0, leftFraction: 0, zoom: 'fit-width' }, width);
+    expect(s.left).toBe(40); // the page's margins are equal on both sides
+    expect(l.lefts[0]! - s.left).toBe(MARGIN);
+  });
+
   test('left fraction is measured from the page edge', () => {
     const l = new Layout([portrait], 2, 800);
-    const s = viewToScroll(l, { pageIndex: 0, topFraction: 0, leftFraction: 0.5 });
+    const s = viewToScroll(l, { pageIndex: 0, topFraction: 0, leftFraction: 0.5, zoom: 2 }, 800);
     expect(s.left).toBe(l.lefts[0]! + l.widths[0]! / 2);
     expect(scrollToView(l, 0, s.left, 2).leftFraction).toBe(0.5);
     expect(scrollToView(l, 0, -50, 2).leftFraction).toBe(0);
@@ -109,6 +119,9 @@ describe('layout', () => {
     expect(isSpread(portrait)).toBe(false);
     expect(isSpread({ width: 738, height: 612 })).toBe(true);
     expect(isSpread({ width: 546, height: 792 })).toBe(false);
+    // Tight crops of the reference scan are still spreads.
+    expect(isSpread({ width: 624, height: 612 })).toBe(true);
+    expect(isSpread({ width: 696, height: 612 })).toBe(true);
   });
 
   test('CSS px per point', () => {

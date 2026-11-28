@@ -62,6 +62,28 @@ describe('page map', () => {
     expect(pdfIndexOf(m, '163')).toEqual({ kind: 'page', pdfIndex: 100, half: 1 });
   });
 
+  test('a single page among spreads: the spreads resume on the next sheet (the reference scan around a plate)', () => {
+    // Spreads up to page 98; page 99 scanned alone on sheet 68; 100 | 101 on sheet 69.
+    let m = calibrate(empty, '64', 48, 2)!;
+    m = calibrate(m, '99', 68, 1)!;
+    expect(m.segments).toEqual([
+      { fromLabel: '64', pdfIndexOffset: 16, pagesPerSheet: 2 },
+      { fromLabel: '99', pdfIndexOffset: -31 },
+      { fromLabel: '100', pdfIndexOffset: 19, pagesPerSheet: 2 },
+    ]);
+    expect(pdfIndexOf(m, '98')).toEqual({ kind: 'page', pdfIndex: 65, half: 0 });
+    expect(pdfIndexOf(m, '99')).toEqual({ kind: 'page', pdfIndex: 68 });
+    expect(pdfIndexOf(m, '100')).toEqual({ kind: 'page', pdfIndex: 69, half: 0 });
+    expect(pdfIndexOf(m, '101')).toEqual({ kind: 'page', pdfIndex: 69, half: 1 });
+    // A segment that already starts at the next page is left alone; roman labels continue in roman.
+    const kept = calibrate(calibrate(empty, '64', 48, 2)!, '100', 75, 2)!;
+    expect(calibrate(kept, '99', 68, 1)!.segments.find((s) => s.fromLabel === '100')).toEqual({ fromLabel: '100', pdfIndexOffset: 25, pagesPerSheet: 2 });
+    const roman = calibrate(calibrate(empty, 'iv', 2, 2)!, 'ix', 6, 1)!;
+    expect(roman.segments.map((s) => s.fromLabel)).toEqual(['iv', 'ix', 'x']);
+    // Among single pages nothing is guessed.
+    expect(calibrate(calibrate(empty, '1', 5, 1)!, '50', 60, 1)!.segments).toHaveLength(2);
+  });
+
   test('roman and arabic sequences have their own segments', () => {
     let m = calibrate(empty, 'v', 3, 2)!;
     m = calibrate(m, '1', 12, 2)!;

@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import type { Translator } from '../shared/i18n/index.js';
 import type { LanguageState, MenuCommand, ProjectSummary } from '../shared/ipc.js';
+import type { PdfAction } from '../shared/pdf.js';
 import type { ViewSettings, ViewToggle } from '../shared/view.js';
 
 export interface MenuHandlers {
@@ -76,6 +77,36 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     ...extra,
   });
 
+  const pdf = (action: PdfAction, label: string, accelerator?: string): MenuItemConstructorOptions => ({
+    label,
+    enabled: p,
+    click: () => h.command({ type: 'pdf', action }),
+    ...(accelerator ? shown(accelerator) : {}),
+  });
+  const pdfMenu: MenuItemConstructorOptions[] = [
+    pdf('previousPage', t.t('menu.pdf.previousPage'), 'Alt+PageUp'),
+    pdf('nextPage', t.t('menu.pdf.nextPage'), 'Alt+PageDown'),
+    pdf('firstPage', t.t('menu.pdf.firstPage'), 'Alt+Home'),
+    pdf('lastPage', t.t('menu.pdf.lastPage'), 'Alt+End'),
+    pdf('goToPage', t.t('menu.pdf.goToPage')),
+    { type: 'separator' },
+    pdf('stepUp', t.t('menu.pdf.stepUp'), 'Alt+Up'),
+    pdf('stepDown', t.t('menu.pdf.stepDown'), 'Alt+Down'),
+    pdf('stepSmaller', t.t('menu.pdf.stepSmaller'), 'Alt+['),
+    pdf('stepLarger', t.t('menu.pdf.stepLarger'), 'Alt+]'),
+    check('readingGuide', t.t('menu.pdf.readingGuide'), { enabled: p }),
+    { type: 'separator' },
+    pdf('zoomIn', t.t('menu.pdf.zoomIn'), 'CommandOrControl+Alt+='),
+    pdf('zoomOut', t.t('menu.pdf.zoomOut'), 'CommandOrControl+Alt+-'),
+    pdf('fitWidth', t.t('menu.pdf.fitWidth'), 'CommandOrControl+Alt+0'),
+    pdf('fitPage', t.t('menu.pdf.fitPage')),
+    { type: 'separator' },
+    pdf('toCaret', t.t('menu.pdf.toCaret'), 'CommandOrControl+J'),
+    check('followCaret', t.t('menu.pdf.follow'), { enabled: p }),
+    pdf('calibrate', t.t('menu.pdf.calibrate')),
+    pdf('pageMap', t.t('menu.pdf.pageMap')),
+  ];
+
   const view: MenuItemConstructorOptions[] = [
     { label: t.t('menu.view.singleLine'), type: 'checkbox', checked: m.view.layout === 'single', click: () => h.toggleLayout(), ...shown('CommandOrControl+L') },
     { label: t.t('menu.view.zoomIn'), click: () => h.scale(1), ...shown('CommandOrControl+=') },
@@ -135,6 +166,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
         { label: t.t('menu.go.nextParagraph'), enabled: p, click: () => h.command({ type: 'nextParagraph' }), ...shown('CommandOrControl+Down') },
       ],
     },
+    { label: t.t('menu.pdf'), submenu: pdfMenu },
     { label: t.t('menu.view'), submenu: view },
     {
       label: t.t('menu.help'),

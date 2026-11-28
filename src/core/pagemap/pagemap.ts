@@ -110,19 +110,30 @@ export function pdfIndexOf(map: PageMap, label: string): PdfTarget {
  * updates the one that starts there. Nothing is added when the map already places the label there with the
  * same sheet layout. Segments stay sorted (roman first, then arabic, each by value) so the stored file reads
  * well. Returns null for a label the map can't place.
+ *
+ * A single page among spreads (a page scanned alone next to a plate): the spreads are assumed to resume with
+ * the next page on the next sheet, so a second segment starts there unless one already does. Calibrating
+ * again corrects that guess like any other.
  */
 export function calibrate(map: PageMap, label: string, pdfIndex: number, pagesPerSheet: 1 | 2): PageMap | null {
   const l = parseLabel(label);
   if (!l || !Number.isInteger(pdfIndex) || pdfIndex < 0) return null;
+  const startsAt = (s: PageMapSegment, value: number) => {
+    const f = parseLabel(s.fromLabel);
+    return !!f && f.kind === l.kind && f.value === value;
+  };
   const segment: PageMapSegment = { fromLabel: label.trim(), pdfIndexOffset: pdfIndex - Math.floor(l.value / pagesPerSheet) };
   if (pagesPerSheet === 2) segment.pagesPerSheet = 2;
-  const rest = map.segments.filter((s) => {
-    const f = parseLabel(s.fromLabel);
-    return !(f && f.kind === l.kind && f.value === l.value);
-  });
+  const rest = map.segments.filter((s) => !startsAt(s, l.value));
   const covering = segmentFor({ ...map, segments: rest }, l);
   const same = covering && covering.pdfIndexOffset === segment.pdfIndexOffset && perSheet(covering) === pagesPerSheet;
-  return { ...map, segments: sortSegments(same ? rest : [...rest, segment]) };
+  if (same) return { ...map, segments: sortSegments(rest) };
+  const added = [segment];
+  if (pagesPerSheet === 1 && covering && perSheet(covering) === 2 && !rest.some((s) => startsAt(s, l.value + 1))) {
+    const next = l.value + 1;
+    added.push({ fromLabel: l.kind === 'roman' ? toRoman(next) : String(next), pdfIndexOffset: pdfIndex + 1 - Math.floor(next / 2), pagesPerSheet: 2 });
+  }
+  return { ...map, segments: sortSegments([...rest, ...added]) };
 }
 
 /** Remove the segment that starts at `fromLabel`. */

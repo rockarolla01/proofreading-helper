@@ -199,7 +199,7 @@ export function App() {
             }}
           />
         ) : (
-          <Workspace opened={opened} session={session} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} view={view} />
+          <Workspace key={opened.project.id} opened={opened} session={session} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} view={view} />
         )
       ) : (
         <Welcome
