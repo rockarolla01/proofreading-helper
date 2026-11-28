@@ -125,3 +125,52 @@ describe('projects', () => {
     expect(() => decodeUtf8(new Uint8Array([0xc3]))).toThrow();
   });
 });
+
+describe('PDF and page map', () => {
+  test('the PDF is opened read-only on request; its first bytes come with the size', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    expect(r.value.pdfView).toEqual({ pageIndex: 0, topFraction: 0, leftFraction: 0, zoom: 'fit-width' });
+    expect(r.value.pageMap).toEqual({ anchorPattern: '^page(.+)$', segments: [] });
+    expect(await svc.pdfStats()).toBeNull();
+    const id = r.value.project.id;
+    const o = await svc.openPdf(id);
+    expect(o).toEqual({ ok: true, value: { size: 15, initial: new TextEncoder().encode('%PDF-1.4\n%fake\n') } });
+    expect(new TextDecoder().decode(await svc.readPdf(id, 5, 8))).toBe('1.4');
+    expect(await svc.pdfStats()).toEqual({ reads: 2, bytesRead: 18, size: 15 });
+    expect(await svc.openPdf('other')).toMatchObject({ ok: false, error: { code: 'project/no-project' } });
+    await svc.close();
+    await expect(svc.readPdf(id, 0, 1)).rejects.toThrow();
+  });
+
+  test('a missing PDF is an error, and opening is tried again later', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    await rm(pdf);
+    expect(await svc.openPdf(r.value.project.id)).toMatchObject({ ok: false, error: { code: 'project/pdf-missing' } });
+    await writeFile(pdf, '%PDF-1.4\n');
+    expect(await svc.openPdf(r.value.project.id)).toMatchObject({ ok: true, value: { size: 9 } });
+    await svc.close();
+  });
+
+  test('view state and page map are stored in the project, sanitized', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    const id = r.value.project.id;
+    svc.setPdfView(id, { pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
+    svc.setPdfView(id, { pageIndex: -3, zoom: 'nonsense' });
+    expect(svc.setPageMap(id, { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '7', pdfIndexOffset: 4 }, { fromLabel: 'zz', pdfIndexOffset: 1 }] })).toEqual({
+      anchorPattern: '^page(.+)$',
+      segments: [{ fromLabel: '7', pdfIndexOffset: 4 }],
+    });
+    expect(svc.setPageMap('other', { segments: [] })).toBeNull();
+    await svc.close();
+    const reopened = await new ProjectService(store, silentLog()).open(id);
+    if (!reopened.ok) throw new Error('open failed');
+    expect(reopened.value.pdfView).toEqual({ pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
+    expect(reopened.value.pageMap.segments).toEqual([{ fromLabel: '7', pdfIndexOffset: 4 }]);
+  });
+});

@@ -78,6 +78,7 @@ export const ru = {
   'error.save/not-writable': 'Файл {href} нельзя записать: сохранять можно только XHTML-документы книги.',
   'error.save/invalid': 'В {href} есть ошибки XML, документ не сохранён.',
   'error.save/failed': 'Не удалось сохранить {href}: {detail}',
+  'error.pdf/open-failed': 'Не удалось открыть PDF: {path} ({detail})',
   'error.io': 'Ошибка файла: {detail}',
   'error.unknown': 'Непредвиденная ошибка: {detail}',
 

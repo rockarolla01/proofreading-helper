@@ -26,6 +26,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "electron-log": "^5.4.4",
+    "pdfjs-dist": "^6.5.438",
     "saxes": "^6.0.0"
   },
   "devDependencies": {

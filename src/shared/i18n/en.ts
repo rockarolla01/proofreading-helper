@@ -82,6 +82,7 @@ export const en = {
   'error.save/not-writable': '{href} cannot be written: only the XHTML documents of the book can be saved.',
   'error.save/invalid': '{href} has XML errors and was not saved.',
   'error.save/failed': 'Could not save {href}: {detail}',
+  'error.pdf/open-failed': 'The PDF could not be opened: {path} ({detail})',
   'error.io': 'File error: {detail}',
   'error.unknown': 'Unexpected error: {detail}',
 

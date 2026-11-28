@@ -1,11 +1,14 @@
-import type { LoadedDocument, NewProjectInput, OpenedProject, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
+import { sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
+import type { LoadedDocument, NewProjectInput, OpenedProject, PdfOpened, PdfReadStats, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
+import { sanitizePdfView } from '../shared/pdf.js';
 import { fail, openBook, readDocument, validateNewProject, type Book } from './book.js';
 import { EpubFiles, type EpubFilesOptions } from './epub-fs.js';
+import { INITIAL_RANGE, PdfFile } from './pdf-file.js';
 import { StoreError, summary, type Logger, type ProjectFile, type StateStore } from './store.js';
 
 /** The open project and the operations on it. No Electron here, so it is tested directly. */
 export class ProjectService {
-  private current: { file: ProjectFile; book: Book; files: EpubFiles } | null = null;
+  private current: { file: ProjectFile; book: Book; files: EpubFiles; pdf: Promise<PdfFile> | null } | null = null;
 
   constructor(
     private readonly store: StateStore,
@@ -52,7 +55,9 @@ export class ProjectService {
   async close(): Promise<void> {
     if (!this.current) return;
     const id = this.current.file.id;
+    const pdf = this.current.pdf;
     this.current = null;
+    if (pdf) await pdf.then((f) => f.close()).catch(() => undefined);
     await this.store.flushProject(id);
     this.store.update((s) => {
       delete s.lastProjectId;
@@ -87,6 +92,58 @@ export class ProjectService {
     return this.current && this.current.file.id === projectId ? this.current.files : null;
   }
 
+  /** Open the PDF read-only (once per project) and hand over its size and first bytes (§9). */
+  async openPdf(projectId: string): Promise<Result<PdfOpened>> {
+    const c = this.current;
+    if (!c || c.file.id !== projectId) return fail('project/no-project');
+    c.pdf ??= PdfFile.open(c.file.pdfPath);
+    let f: PdfFile;
+    try {
+      f = await c.pdf;
+    } catch (e) {
+      if (this.current === c) c.pdf = null; // try again next time
+      const code = (e as NodeJS.ErrnoException).code;
+      this.log.warn(`open pdf ${c.file.pdfPath}: ${String(e)}`);
+      return fail(code === 'ENOENT' ? 'project/pdf-missing' : 'pdf/open-failed', { path: c.file.pdfPath, detail: code ?? String(e) });
+    }
+    const initial = await f.read(0, Math.min(f.size, INITIAL_RANGE));
+    this.log.info(`pdf opened: ${f.path} (${f.size} bytes)`);
+    return { ok: true, value: { size: f.size, initial } };
+  }
+
+  async readPdf(projectId: string, begin: number, end: number): Promise<Uint8Array> {
+    const c = this.current;
+    if (!c || c.file.id !== projectId || !c.pdf) throw new Error('the PDF of this project is not open');
+    return (await c.pdf).read(begin, end);
+  }
+
+  async pdfStats(): Promise<PdfReadStats | null> {
+    const pdf = this.current?.pdf;
+    if (!pdf) return null;
+    try {
+      const f = await pdf;
+      return { ...f.getStats(), size: f.size };
+    } catch {
+      return null;
+    }
+  }
+
+  setPdfView(projectId: string, view: unknown): void {
+    const c = this.current;
+    if (!c || c.file.id !== projectId) return;
+    c.file.pdfView = sanitizePdfView(view, c.file.pdfView);
+    this.store.writeProject(c.file);
+  }
+
+  setPageMap(projectId: string, map: unknown): PageMap | null {
+    const c = this.current;
+    if (!c || c.file.id !== projectId) return null;
+    c.file.pageMap = sanitizePageMap(map);
+    this.store.writeProject(c.file);
+    this.log.info(`page map: ${JSON.stringify(c.file.pageMap.segments)}`);
+    return structuredClone(c.file.pageMap);
+  }
+
   async save(req: SaveRequest): Promise<Result<SaveOutcome>> {
     const f = this.filesOf(req.projectId);
     if (!f) return fail('project/no-project');
@@ -119,13 +176,19 @@ export class ProjectService {
     } catch (e) {
       this.log.warn(`temp clean-up: ${String(e)}`);
     }
-    this.current = { file, book, files };
+    this.current = { file, book, files, pdf: null };
     this.store.writeProject(file);
     this.store.markOpened(file.id);
     const remembered = file.epubView.position?.href;
     const currentHref = book.documents.some((d) => d.href === remembered) ? remembered! : book.documents[0]!.href;
     this.log.info(`project opened: ${file.id} (${book.documents.length} documents, current ${currentHref})`);
-    const opened: OpenedProject = { project: summary(file), documents: book.documents, currentHref };
+    const opened: OpenedProject = {
+      project: summary(file),
+      documents: book.documents,
+      currentHref,
+      pdfView: structuredClone(file.pdfView),
+      pageMap: structuredClone(file.pageMap),
+    };
     if (book.pkg.title !== undefined) opened.bookTitle = book.pkg.title;
     return { ok: true, value: opened };
   }

@@ -2,7 +2,9 @@
  * The single typed interface between main and renderer (ARCHITECTURE §4). The preload script exposes exactly
  * these calls as `window.epw`; the renderer has no other access to Node or the file system.
  */
+import type { PageMap } from '../core/pagemap/pagemap.js';
 import type { MessageKey } from './i18n/index.js';
+import type { PdfAction, PdfView } from './pdf.js';
 import type { ViewSettings } from './view.js';
 
 /** A failure the UI shows translated: catalog key `error.<code>` with params. */
@@ -39,6 +41,22 @@ export interface OpenedProject {
   documents: DocumentEntry[];
   /** The document to show: the last one viewed, else the first in the spine. */
   currentHref: string;
+  /** Where the PDF was left (§9), and the page map (§9). */
+  pdfView: PdfView;
+  pageMap: PageMap;
+}
+
+/** The open project's PDF, for pdf.js's range transport (§9): its size and its first bytes. */
+export interface PdfOpened {
+  size: number;
+  initial: Uint8Array;
+}
+
+/** How much of the PDF has been read (benchmarks and tests: the file is never read whole). */
+export interface PdfReadStats {
+  reads: number;
+  bytesRead: number;
+  size: number;
 }
 
 export interface LoadedDocument {
@@ -144,6 +162,15 @@ export interface Api {
   /** The renderer has saved what it could: the window may close now (answer to `closeRequested`). */
   closeWindow(): Promise<void>;
   log(level: 'info' | 'warn' | 'error', message: string): Promise<void>;
+  /** Open the project's PDF read-only (§6.1, §9). */
+  openPdf(projectId: string): Promise<Result<PdfOpened>>;
+  /** Bytes `[begin, end)` of the open project's PDF. */
+  readPdf(projectId: string, begin: number, end: number): Promise<Uint8Array>;
+  pdfStats(): Promise<PdfReadStats | null>;
+  /** Where the PDF is now; stored in the project (debounced). */
+  setPdfView(projectId: string, view: PdfView): Promise<void>;
+  /** Store a changed page map (calibration, a removed segment); returns it as stored. */
+  setPageMap(projectId: string, map: PageMap): Promise<PageMap>;
 }
 
 /** Main → renderer events. */
@@ -174,7 +201,9 @@ export type MenuCommand =
   | { type: 'italic' }
   | { type: 'bold' }
   | { type: 'previousParagraph' }
-  | { type: 'nextParagraph' };
+  | { type: 'nextParagraph' }
+  // PDF commands (§9); their keys are handled in the renderer too.
+  | { type: 'pdf'; action: PdfAction };
 
 /** Exposed by the preload script. */
 export interface Bridge extends Api {
@@ -202,6 +231,11 @@ export const API_METHODS = [
   'askUnsavedDrafts',
   'closeWindow',
   'log',
+  'openPdf',
+  'readPdf',
+  'pdfStats',
+  'setPdfView',
+  'setPageMap',
 ] as const satisfies readonly (keyof Api)[];
 
 // Every Api method is listed exactly once (compile-time check).

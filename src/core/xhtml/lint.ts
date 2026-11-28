@@ -1,4 +1,5 @@
 import { makeDiagnostic, type Diagnostic } from '../types.js';
+import { parseLabel } from '../pagemap/pagemap.js';
 import type { PageAnchor } from '../projection/types.js';
 import { attr, isAllXmlWhitespace, walkElements, XHTML_NS, type XDocument } from './tree.js';
 
@@ -43,26 +44,8 @@ export interface DocumentAnchors {
   anchors: readonly PageAnchor[];
 }
 
-const ROMAN: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
-
-export function romanValue(s: string): number | null {
-  if (!/^[ivxlcdm]+$/i.test(s)) return null;
-  const t = s.toLowerCase();
-  let total = 0;
-  for (let i = 0; i < t.length; i++) {
-    const v = ROMAN[t[i]!]!;
-    const next = ROMAN[t[i + 1] ?? ''] ?? 0;
-    total += v < next ? -v : v;
-  }
-  return total;
-}
-
-/** Classify a page label: roman (front matter) or arabic. Other labels are not checked. */
-export function pageLabelValue(label: string): { kind: 'roman' | 'arabic'; value: number } | null {
-  if (/^\d+$/.test(label)) return { kind: 'arabic', value: parseInt(label, 10) };
-  const r = romanValue(label);
-  return r === null ? null : { kind: 'roman', value: r };
-}
+/** Classify a page label: roman (front matter) or arabic. Other labels are not checked. The page map uses the same rule. */
+export const pageLabelValue = parseLabel;
 
 /** Page anchors out of order or duplicated within the book, in spine order (§7.8). */
 export function lintPageAnchors(docs: readonly DocumentAnchors[]): Diagnostic[] {
