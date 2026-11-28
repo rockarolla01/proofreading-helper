@@ -288,8 +288,10 @@ describe('Phase 5 PDF viewer (E2E)', () => {
     await drawn(12);
     await page.keyboard.press('Alt+ArrowDown');
     const before = (await viewer()).view;
-    await page.waitForTimeout(1600); // debounced into the project file
-    await app.close();
+    // Closed at once, as with the window's close button: the view still waiting to be stored is sent then.
+    const exited = new Promise<void>((r) => app.process().once('exit', () => r()));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await exited;
     const stored = JSON.parse(await readFile(path.join(userData, 'projects', `${projectId}.json`), 'utf8')) as { pdfView: unknown; pageMap: { segments: unknown[] } };
     expect(stored.pdfView).toEqual(before);
     expect(stored.pageMap.segments).toEqual([

@@ -212,6 +212,8 @@ describe('Phase 4 visual editor (E2E)', () => {
     await page.waitForSelector('.merge-dialog', { state: 'detached' });
     expect(await editorText()).toBe(base);
 
+    // The text pane gets the focus back just after the dialog is gone.
+    await page.waitForFunction(() => document.activeElement?.classList.contains('visual'));
     await page.keyboard.press('Delete');
     await page.click('.merge-dialog [data-choice="merge"]');
     await page.waitForFunction(() => document.querySelector<HTMLElement>('.source-editor')!.epwView!.state.sliceDoc().includes('yours, H. P.'));

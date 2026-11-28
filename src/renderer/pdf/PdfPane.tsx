@@ -85,6 +85,9 @@ export function PdfPane({
     );
     viewer.current = v;
     scroller.current!.epwViewer = v;
+    // Closing the window does not unmount the pane: send a view that is still waiting now, before the
+    // workspace answers main with `closeWindow()` (IPC keeps the order). If the close is cancelled, nothing is lost.
+    const offClose = api.on('closeRequested', store);
     let alive = true;
     api
       .openPdf(projectId)
@@ -103,6 +106,7 @@ export function PdfPane({
       });
     return () => {
       alive = false;
+      offClose();
       store();
       v.dispose();
       viewer.current = null;
