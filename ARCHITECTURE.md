@@ -134,12 +134,49 @@ src/
     source/        CodeMirror setup, lint, caret linking
     session/       open documents, dirty/valid state, autosave scheduling, view-state capture/restore
   shared/          types shared by main and renderer
+    i18n/          message catalogs (en.ts, ru.ts, …), formatter, locale resolution (§4.1)
 tests/
   fixtures/        XHTML fixtures taken from the reference book + a mini EPUB directory
 ```
 
 The **main process owns every filesystem write**. The renderer never gets a generic "write file" call — only
 `saveDocument(projectId, href, content, expectedHash)`, which goes through the write guard (§6.1).
+
+### 4.1. UI localization
+
+The UI supports several languages. **A language is data**: adding one means adding one catalog file and listing it.
+No code, IPC or architecture change is needed. The first languages are **English** (the source language) and
+**Russian**.
+
+- **No user-visible string literals in UI code.** Every string that main, preload or renderer shows comes from a
+  message catalog in `src/shared/i18n/`. This includes native menus, file-dialog titles, the close / recovery /
+  external-change dialogs, the status bar, tooltips and the window title. Main and renderer share the catalogs.
+- **Catalogs** are typed TypeScript modules. `en.ts` is the source of truth and defines the keys (`status.saved`,
+  `dialog.externalChange.title`, …). Each other locale is typed against it, so a missing or extra key fails the type
+  check. At runtime a missing string falls back to English, so the app never shows a raw key.
+- **Message format**: named placeholders (`Page {label}`) and plural forms chosen with `Intl.PluralRules`
+  (`{ one, few, many, other }`; Russian needs `few`/`many`). A small formatter of our own handles this; no i18n
+  library (D17). Dates and numbers use `Intl.DateTimeFormat` / `Intl.NumberFormat` with the UI locale.
+- **The core stays language-neutral.** Refusals and diagnostics carry a stable `code` (e.g. `edit/empty-link`,
+  `lint/empty-inline`) and `params`, plus an English `message` for logs and tests. The UI shows the catalog entry for
+  `core.<code>`. For an unknown code, such as a saxes error text we don't map, it shows the English message with its
+  line/column. (Phase 1 refusals currently return only English text; adding codes is the first Phase 2 item.)
+- **Language setting**: `uiLanguage: 'system' | <locale>` in `app-state.json`. `'system'` picks the best available
+  catalog from the OS preferred languages, otherwise English. Changing it takes effect **without a restart**: the
+  renderer re-renders through a React context, and main rebuilds the menu and window title.
+- **Not localized**:
+  - book content and the XHTML source;
+  - log files (English, so that they can be read when diagnosing problems);
+  - file names and state-file contents;
+  - key names in shortcut labels (`Ctrl+J`); shortcuts themselves are already layout-independent (§3.3).
+- **Layout**: no fixed-width text controls. Strings may be about 40 % longer than English. Right-to-left languages
+  are not planned, but styles use CSS logical properties, so they are not ruled out.
+- **Tests**:
+  - every catalog has exactly the English keys and the same placeholders per key;
+  - plural entries cover the plural categories of their locale;
+  - a lint rule forbids string literals in JSX text and in user-facing props in `src/renderer`;
+  - a **pseudo-locale** in development builds (accented, about 40 % longer, bracketed) shows any hard-coded string
+    and any clipped label at a glance.
 
 ## 5. The projection model
 
@@ -268,7 +305,7 @@ discard it / cancel close*. An invalid draft is never written into the EPUB.
 
 `%APPDATA%\EpubProofreader\`:
 - `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
-  id, recent projects, global view settings (EPUB scale, layout mode, show invisibles, …).
+  id, recent projects, UI language (§4.1), global view settings (EPUB scale, layout mode, show invisibles, …).
 - `projects\<id>.json`:
   ```ts
   { schemaVersion: 1, id, name, pdfPath, epubRoot,
@@ -284,7 +321,8 @@ discard it / cancel close*. An invalid draft is never written into the EPUB.
 ## 7. Editing rules (the specification)
 
 Every operation is a pure function `(source, projection, input) → { changes: ChangeSpec[], caret: LogicalPosition }`
-or a refusal with a user-facing reason. A refusal changes nothing and is shown in the status bar. Two other results
+or a refusal with a reason (a code with params, shown translated, §4.1). A refusal changes nothing and is shown in the
+status bar. Two other results
 change nothing either: **select** (the editor selects an atomic marker, §7.2) and **confirm** (the operation lists what
 it would drop and is repeated with `confirmed`, §7.5).
 
@@ -497,3 +535,4 @@ caret is kept by logical position.
 | D14 | saxes validates; an own scanner builds the ranged tree | saxes events don't carry tag/attribute/reference ranges. The scanner only runs on input saxes accepted, so it stays small (Phase 1). |
 | D15 | Refuse deletions that would empty a link or an element with an `id` | A dead footnote reference or a new anchor marker is a structural change the user didn't ask for (Phase 1, property tests). |
 | D16 | Text typed at the end of a block goes before hidden trailing whitespace; a trailing typed space is held by the visual editor | Otherwise typing at the end of a pretty-printed `<p>\n  text\n</p>` would make the newline a visible space (Phase 1, corpus test). |
+| D17 | UI localization through typed catalogs in `src/shared/i18n` and a small own formatter; the core returns codes, not text | A language becomes one data file; the type check catches missing keys; placeholders and plurals (`Intl.PluralRules`) are all that is needed, so a library would add little. The core stays independent of any UI language. |
