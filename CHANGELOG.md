@@ -1,5 +1,31 @@
 # Changelog
 
+## Phase 3 — Source editor and save pipeline (2026-11-28)
+
+Source editing is safe on its own; the text pane is still read-only (Phase 4).
+
+- **Source editor**: CodeMirror 6 with XML highlighting, line numbers, search and replace (Ctrl+F), undo per
+  document, and the core's diagnostics in the gutter and as underlines. Line separator `"
+"` only, so LF, CRLF and
+  mixed files round-trip byte for byte; `` is hidden. A BOM is kept. No auto-closing tags (D21). The editor's
+  phrases are translated.
+- **Session**: every opened document keeps its editor state (draft and undo history) in memory while you switch.
+  The source is re-parsed 250 ms after a change; while it has errors the text pane keeps the last valid projection
+  under a banner.
+- **Saving**: autosave 1.5 s after the last change, on document switch, *File → Save* (Ctrl+S) and on close; only
+  valid content, never an invalid draft. Status bar: *Unsaved changes / Saving… / Saved / Invalid — not saved /
+  Changed on disk / Error*.
+- **Save pipeline** in main: write guard (XHTML manifest items inside the EPUB, by real path), well-formedness check,
+  external-change check by SHA-256 with *Reload / Overwrite / Save my version as a copy*, the original backed up once
+  per project, the last 10 replaced versions kept, temp file + fsync + rename with retry on locked files, stray
+  `.*.epw-tmp` files removed on open. Backups live in `%APPDATA%\EpubProofreaderackups\<project>\`.
+- **Recovery journal**: unsaved drafts are snapshotted every 2 s to `recovery\<project>\`. On open, leftover drafts
+  are offered one by one with a diff against the file on disk (restore / discard). Closing, quitting or switching
+  projects saves what it can and asks *keep for the next session / discard / cancel* about the rest (D20).
+- **Fix**: a mistake in the *New project* dialog no longer closes the open project.
+- **Tests**: 229 unit tests (save pipeline in temp folders, session with fake timers, line diff) + 8 E2E tests
+  (5 new: autosave, write guard, kill → recovery, external change, close dialog).
+
 ## Phase 2 — Shell, projects, EPUB navigation (2026-11-28)
 
 The app runs: `npm run build` then `npm start` (or `npm run dev`).

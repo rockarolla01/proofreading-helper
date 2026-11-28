@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { EditorState } from '@codemirror/state';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createTranslator } from '../../shared/i18n/index.js';
-import type { AppError, InitialState, LanguageState, MenuCommand, NewProjectInput, OpenedProject, PaneSizes, ProjectSummary, Result } from '../../shared/ipc.js';
+import type { AppError, InitialState, LanguageState, MenuCommand, NewProjectInput, OpenedProject, PaneSizes, ProjectSummary, RecoveryEntry, Result } from '../../shared/ipc.js';
+import { DEFAULT_TIMING, Session } from '../session/session.js';
+import { editorExtensions } from '../source/editor.js';
 import { api, logError } from './api.js';
 import { errorText, I18nProvider } from './i18n.js';
 import { NewProjectDialog } from './NewProjectDialog.js';
+import { RecoveryDialog } from './RecoveryDialog.js';
 import { Welcome } from './Welcome.js';
 import { Workspace } from './Workspace.js';
 
@@ -17,25 +21,60 @@ export function App() {
   const [openError, setOpenError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newProject, setNewProject] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  /** Drafts from an earlier session, offered before the workspace shows (§6.4); `null` until listed. */
+  const [recovery, setRecovery] = useState<RecoveryEntry[] | null>(null);
 
   const translator = useMemo(() => createTranslator(language?.locale ?? 'en'), [language]);
+  // New editor states get the current language's phrases.
+  const translatorRef = useRef(translator);
+  useLayoutEffect(() => {
+    translatorRef.current = translator;
+  }, [translator]);
 
   const applyOpen = useCallback((r: Result<OpenedProject> | null | undefined) => {
-    if (!r) {
+    if (!r?.ok) {
       setOpened(null);
       setHref(null);
+      setSession(null);
+      setRecovery(null);
+      if (r) setOpenError(r.error);
       return;
     }
-    if (r.ok) {
-      setOpened(r.value);
-      setHref(r.value.currentHref);
-      setOpenError(null);
-    } else {
-      setOpened(null);
-      setHref(null);
-      setOpenError(r.error);
-    }
+    const id = r.value.project.id;
+    const createState = (doc: string) => EditorState.create({ doc, extensions: editorExtensions(translatorRef.current) });
+    setSession(new Session(id, api, createState, DEFAULT_TIMING, (m) => void api.log('warn', m).catch(() => undefined)));
+    setRecovery(null);
+    setOpened(r.value);
+    setHref(r.value.currentHref);
+    setOpenError(null);
+    api.listRecovery(id).then(setRecovery, (e: unknown) => {
+      logError('list recovery', e);
+      setRecovery([]);
+    });
   }, []);
+
+  // A replaced session stops its timers; it was settled before (see `leave`).
+  useEffect(() => () => session?.dispose(), [session]);
+
+  const documentName = (h: string) => {
+    const d = opened?.documents.find((x) => x.href === h);
+    return d ? (d.title ?? d.fileName) : h;
+  };
+
+  /**
+   * Before the project closes or changes: save every valid draft, snapshot the rest, and ask about the drafts
+   * that are still not in the EPUB (§6.4). False: the person cancelled.
+   */
+  const leave = async (): Promise<boolean> => {
+    if (!session) return true;
+    const unsaved = await session.settle();
+    if (unsaved.length === 0) return true;
+    const choice = await api.askUnsavedDrafts(unsaved.map(documentName));
+    if (choice === 'cancel') return false;
+    if (choice === 'discard') await session.discardDrafts(unsaved);
+    return true;
+  };
 
   useEffect(() => {
     api.getInitialState().then(
@@ -56,16 +95,6 @@ export function App() {
     return () => off.forEach((f) => f());
   }, [applyOpen]);
 
-  // Menu commands; an effect event sees the current project without re-subscribing.
-  const onCommand = useEffectEvent((c: MenuCommand) => {
-    if (c.type === 'newProject') setNewProject(true);
-    if (!opened || !href) return;
-    const i = opened.documents.findIndex((d) => d.href === href);
-    const next = opened.documents[c.type === 'nextDocument' ? i + 1 : c.type === 'previousDocument' ? i - 1 : -1];
-    if (next) setHref(next.href);
-  });
-  useEffect(() => api.on('command', (c) => onCommand(c)), []);
-
   useEffect(() => {
     if (href) void api.setCurrentDocument(href);
   }, [href]);
@@ -75,6 +104,7 @@ export function App() {
   }, [translator]);
 
   const create = async (input: NewProjectInput): Promise<AppError | null> => {
+    if (!(await leave())) return null;
     const r = await api.createProject(input);
     if (!r.ok) return r.error;
     applyOpen(r);
@@ -82,7 +112,14 @@ export function App() {
     return null;
   };
 
+  const close = async () => {
+    if (!(await leave())) return;
+    await api.closeProject();
+    applyOpen(null);
+  };
+
   const open = async (id: string) => {
+    if (!(await leave())) return;
     setBusy(recent.find((p) => p.id === id)?.name ?? id);
     try {
       applyOpen(await api.openProject(id));
@@ -90,6 +127,43 @@ export function App() {
       setBusy(null);
     }
   };
+
+  // Menu commands; an effect event sees the current project without re-subscribing.
+  const onCommand = useEffectEvent((c: MenuCommand) => {
+    switch (c.type) {
+      case 'newProject':
+        setNewProject(true);
+        return;
+      case 'openProject':
+        void open(c.id);
+        return;
+      case 'closeProject':
+        void close();
+        return;
+      case 'save':
+        if (session && href) void session.save(href);
+        return;
+    }
+    if (!opened || !href) return;
+    const i = opened.documents.findIndex((d) => d.href === href);
+    const next = opened.documents[c.type === 'nextDocument' ? i + 1 : i - 1];
+    if (next) setHref(next.href);
+  });
+  useEffect(() => api.on('command', (c) => onCommand(c)), []);
+
+  // The window is closing (§6.4): main waits for `closeWindow()`.
+  const onCloseRequested = useEffectEvent(() => {
+    leave().then(
+      (ok) => {
+        if (ok) void api.closeWindow();
+      },
+      (e: unknown) => {
+        logError('close', e);
+        void api.closeWindow();
+      },
+    );
+  });
+  useEffect(() => api.on('closeRequested', () => onCloseRequested()), []);
 
   const commitPaneSizes = (s: PaneSizes) => {
     setPaneSizes(s);
@@ -100,8 +174,23 @@ export function App() {
 
   return (
     <I18nProvider translator={translator}>
-      {opened && href ? (
-        <Workspace opened={opened} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} />
+      {opened && href && session ? (
+        recovery === null ? null : recovery.length > 0 ? (
+          <RecoveryDialog
+            entries={recovery}
+            documents={opened.documents}
+            onRestore={(e) => {
+              session.restore(e);
+              setRecovery(recovery.filter((x) => x !== e));
+            }}
+            onDiscard={(e) => {
+              void api.discardRecovery({ projectId: session.projectId, href: e.href });
+              setRecovery(recovery.filter((x) => x !== e));
+            }}
+          />
+        ) : (
+          <Workspace opened={opened} session={session} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} />
+        )
       ) : (
         <Welcome
           recent={recent}

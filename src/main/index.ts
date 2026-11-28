@@ -7,7 +7,8 @@ import {
   stripAccessKey,
   type Translator,
 } from '../shared/i18n/index.js';
-import { channel, type Api, type Events, type LanguageState, type OpenedProject, type Result } from '../shared/ipc.js';
+import { channel, type Api, type Events, type LanguageState, type OpenedProject, type Result, type UnsavedChoice } from '../shared/ipc.js';
+import { validateNewProject } from './book.js';
 import { initLog } from './log.js';
 import { menuTemplate } from './menu.js';
 import { ProjectService } from './projects.js';
@@ -28,6 +29,13 @@ const projects = new ProjectService(store, log);
 let win: BrowserWindow | null = null;
 let t: Translator = createTranslator('en');
 let currentHref: string | null = null;
+/** The renderer has saved what it could and allowed the window to close (§6.4). */
+let closeAllowed = false;
+/** Waiting for the renderer's answer to `closeRequested`. */
+let closePending = false;
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+/** If the renderer never answers (hung), the window closes anyway; the recovery journal holds the drafts. */
+const CLOSE_TIMEOUT_MS = 15_000;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -110,14 +118,75 @@ function createWindow(): void {
   win.on('move', saveBounds);
   win.on('maximize', rememberBounds);
   win.on('unmaximize', rememberBounds);
-  win.on('close', rememberBounds);
+  win.on('close', (e) => {
+    rememberBounds();
+    if (closeAllowed || !projects.project) return;
+    e.preventDefault();
+    requestClose();
+  });
   win.on('closed', () => {
     win = null;
+    clearTimeout(closeTimer);
+  });
+  // A crashed renderer can't answer; the journal already holds its drafts.
+  win.webContents.on('render-process-gone', () => {
+    if (closePending) allowClose();
   });
 
   const url = process.env.ELECTRON_RENDERER_URL;
   if (dev && url) void win.loadURL(url);
   else void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'));
+}
+
+/** Ask the renderer to save its drafts; it answers with `closeWindow()` (or not at all, to cancel). */
+function requestClose(): void {
+  if (!win) return;
+  if (win.webContents.isCrashed()) return allowClose();
+  if (closePending) return;
+  closePending = true;
+  send('closeRequested', null);
+  armCloseTimer();
+}
+
+function armCloseTimer(): void {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(() => {
+    log.warn('close: the renderer did not answer, closing anyway');
+    allowClose();
+  }, CLOSE_TIMEOUT_MS);
+}
+
+function allowClose(): void {
+  clearTimeout(closeTimer);
+  closePending = false;
+  closeAllowed = true;
+  win?.close();
+}
+
+async function askUnsavedDrafts(documents: string[]): Promise<UnsavedChoice> {
+  if (!win) return 'keep';
+  // The person is deciding: no time-out while the dialog is open.
+  clearTimeout(closeTimer);
+  const shown = documents.slice(0, 15);
+  const more = documents.length - shown.length;
+  const lines = [...shown, ...(more > 0 ? [t.t('dialog.unsaved.more', { count: more })] : []), '', t.t('dialog.unsaved.detail')];
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning',
+    title: t.t('app.name'),
+    message: t.t('dialog.unsaved.message', { count: documents.length }),
+    detail: lines.join('\n'),
+    buttons: [t.t('dialog.unsaved.keep'), t.t('dialog.unsaved.discard'), t.t('dialog.cancel')],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  const choice: UnsavedChoice = r.response === 0 ? 'keep' : r.response === 1 ? 'discard' : 'cancel';
+  log.info(`unsaved drafts (${documents.length}): ${choice}`);
+  if (closePending) {
+    if (choice === 'cancel') closePending = false;
+    else armCloseTimer();
+  }
+  return choice;
 }
 
 function rememberBounds(): void {
@@ -153,8 +222,10 @@ async function rebuildMenu(): Promise<void> {
     { t, dev, hasProject: projects.project !== null, recent: await store.recentProjects(), language: languageState() },
     {
       newProject: () => send('command', { type: 'newProject' }),
-      openRecent: (id) => void openFromMenu(id),
-      closeProject: () => void closeFromMenu(),
+      // Through the renderer, so it saves its drafts first.
+      openRecent: (id) => send('command', { type: 'openProject', id }),
+      closeProject: () => send('command', { type: 'closeProject' }),
+      save: () => send('command', { type: 'save' }),
       nextDocument: () => send('command', { type: 'nextDocument' }),
       previousDocument: () => send('command', { type: 'previousDocument' }),
       setLanguage: (s) => void setLanguage(s),
@@ -164,16 +235,6 @@ async function rebuildMenu(): Promise<void> {
     },
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-}
-
-async function openFromMenu(id: string): Promise<void> {
-  const r = await openProject(id);
-  send('projectChanged', r);
-}
-
-async function closeFromMenu(): Promise<void> {
-  await closeProject();
-  send('projectChanged', null);
 }
 
 async function showAbout(): Promise<void> {
@@ -279,8 +340,12 @@ function registerIpc(): void {
 
   handle('createProject', async (_e, input) => {
     if (!input || !isString(input.name) || !isString(input.pdfPath) || !isString(input.epubRoot)) throw new Error('bad input');
+    const v = { name: input.name, pdfPath: input.pdfPath, epubRoot: input.epubRoot };
+    // Validate first: a mistake in the dialog must not close the open project.
+    const checked = await validateNewProject(v);
+    if (!checked.ok) return checked;
     await closeProject();
-    return afterOpen(await projects.create({ name: input.name, pdfPath: input.pdfPath, epubRoot: input.epubRoot }));
+    return afterOpen(await projects.create(v));
   });
 
   handle('openProject', async (_e, id) => {
@@ -319,6 +384,44 @@ function registerIpc(): void {
     return setLanguage(setting);
   });
 
+  handle('saveDocument', (_e, req) => {
+    if (!req || !isString(req.projectId) || !isString(req.href) || !isString(req.content) || typeof req.bom !== 'boolean' || !(req.expectedHash === null || isString(req.expectedHash))) {
+      throw new Error('bad save request');
+    }
+    return projects.save({ projectId: req.projectId, href: req.href, content: req.content, bom: req.bom, expectedHash: req.expectedHash });
+  });
+
+  handle('saveDocumentCopy', (_e, req) => {
+    if (!req || !isString(req.projectId) || !isString(req.href) || !isString(req.content) || typeof req.bom !== 'boolean') throw new Error('bad copy request');
+    return projects.saveCopy({ projectId: req.projectId, href: req.href, content: req.content, bom: req.bom });
+  });
+
+  handle('writeRecovery', (_e, s) => {
+    if (!s || !isString(s.projectId) || !isString(s.href) || !isString(s.content) || typeof s.bom !== 'boolean' || !(s.baseHash === null || isString(s.baseHash))) {
+      throw new Error('bad snapshot');
+    }
+    return projects.writeRecovery(s.projectId, s.href, s.content, s.bom, s.baseHash);
+  });
+
+  handle('discardRecovery', (_e, ref) => {
+    if (!ref || !isString(ref.projectId) || !isString(ref.href)) throw new Error('bad ref');
+    return projects.discardRecovery(ref.projectId, ref.href);
+  });
+
+  handle('listRecovery', (_e, projectId) => {
+    if (!isString(projectId)) throw new Error('bad id');
+    return projects.listRecovery(projectId);
+  });
+
+  handle('askUnsavedDrafts', (_e, documents) => {
+    if (!Array.isArray(documents) || !documents.every(isString)) throw new Error('bad list');
+    return askUnsavedDrafts(documents);
+  });
+
+  handle('closeWindow', () => {
+    allowClose();
+  });
+
   handle('log', (_e, level, message) => {
     const m = `renderer: ${String(message).slice(0, 4000)}`;
     if (level === 'error') log.error(m);
@@ -332,6 +435,13 @@ function registerIpc(): void {
 let quitting = false;
 app.on('before-quit', (e) => {
   if (quitting) return;
+  // The window closes first: the renderer saves its drafts, then closes it, and the quit continues
+  // from `window-all-closed`.
+  if (win && !closeAllowed && projects.project) {
+    e.preventDefault();
+    requestClose();
+    return;
+  }
   // Write pending state before the process ends.
   e.preventDefault();
   quitting = true;
