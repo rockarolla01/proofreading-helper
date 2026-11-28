@@ -60,16 +60,16 @@ Results: [`docs/spike-results.md`](docs/spike-results.md).
 
 The most important phase. Pure TypeScript in `src/core/`, Vitest.
 
-- [ ] Position-tracking parser on top of saxes: elements, attributes, text, entities, comments, PIs with exact source
+- [x] Position-tracking parser on top of saxes: elements, attributes, text, entities, comments, PIs with exact source
       ranges. Well-formedness errors with line/column.
-- [ ] EPUB package: `container.xml` → OPF → manifest, spine (with `linear`), titles from nav/NCX.
-- [ ] Projection: blocks (ARCHITECTURE §5.1), inline runs, atomic elements, whitespace collapsing, offset maps, page
+- [x] EPUB package: `container.xml` → OPF → manifest, spine (with `linear`), titles from nav/NCX.
+- [x] Projection: blocks (ARCHITECTURE §5.1), inline runs, atomic elements, whitespace collapsing, offset maps, page
       anchors (configurable pattern, default `^page(.+)$`, plus `epub:type="pagebreak"`).
-- [ ] Logical positions (§5.5), with mapping to and from source offsets.
-- [ ] Edit operations (§7): insert (boundary rules), delete (with empty-element cleanup), replace, toggle
+- [x] Logical positions (§5.5), with mapping to and from source offsets.
+- [x] Edit operations (§7): insert (boundary rules), delete (with empty-element cleanup), replace, toggle
       italic/bold, split, merge, plain-text paste. Each returns `ChangeSpec[]` + caret, or a refusal.
-- [ ] Lint: empty inline formatting elements, undefined named entities, page-anchor order/duplicates.
-- [ ] Tests:
+- [x] Lint: empty inline formatting elements, undefined named entities, page-anchor order/duplicates.
+- [x] Tests:
   - fixtures from the reference book (`tests/fixtures/`);
   - the draft's 15 cases;
   - one named test per rule in ARCHITECTURE §7;
@@ -78,6 +78,11 @@ The most important phase. Pure TypeScript in `src/core/`, Vitest.
 
 **Exit criteria**: all tests pass. The corpus round-trip and insert-then-delete tests are byte-identical for every file and
 block of the reference book.
+
+**Result**: met. 139 tests. Corpus: 198 files, 3,474 blocks, 10,154 insert-then-delete checks (start, middle and end of
+every editable block), all byte-identical; `EPW_CORPUS=<epub dir> npm run test:corpus`, about 80 s. The property tests
+(30,000 random edit sequences while developing, 400 per normal run) found three bugs, now covered by named tests. Rules
+added or made precise are in ARCHITECTURE §5 and §7 (D14–D16).
 
 ### Phase 2 — Shell, projects, EPUB navigation
 
