@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import type { Translator } from '../shared/i18n/index.js';
-import type { LanguageState, ProjectSummary } from '../shared/ipc.js';
+import type { LanguageState, MenuCommand, ProjectSummary } from '../shared/ipc.js';
+import type { ViewSettings, ViewToggle } from '../shared/view.js';
 
 export interface MenuHandlers {
   newProject(): void;
@@ -9,6 +10,11 @@ export interface MenuHandlers {
   save(): void;
   nextDocument(): void;
   previousDocument(): void;
+  /** An editing command handled by the renderer. */
+  command(c: MenuCommand): void;
+  toggleView(key: ViewToggle): void;
+  toggleLayout(): void;
+  scale(step: 1 | -1 | 0): void;
   setLanguage(setting: string): void;
   openLogs(): void;
   about(): void;
@@ -21,6 +27,7 @@ export interface MenuModel {
   hasProject: boolean;
   recent: ProjectSummary[];
   language: LanguageState;
+  view: ViewSettings;
 }
 
 /**
@@ -57,7 +64,32 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     ),
   ];
 
-  const view: MenuItemConstructorOptions[] = [{ label: t.t('menu.view.language'), submenu: languages }];
+  // Keys handled in the renderer, layout-independently (§3.3): the menu shows them but doesn't register them,
+  // so the focused editor gets the key event.
+  const shown = (accelerator: string) => ({ accelerator, registerAccelerator: false });
+  const p = m.hasProject;
+  const check = (key: ViewToggle, label: MenuItemConstructorOptions['label'], extra: MenuItemConstructorOptions = {}): MenuItemConstructorOptions => ({
+    label,
+    type: 'checkbox',
+    checked: m.view[key],
+    click: () => h.toggleView(key),
+    ...extra,
+  });
+
+  const view: MenuItemConstructorOptions[] = [
+    { label: t.t('menu.view.singleLine'), type: 'checkbox', checked: m.view.layout === 'single', click: () => h.toggleLayout(), ...shown('CommandOrControl+L') },
+    { label: t.t('menu.view.zoomIn'), click: () => h.scale(1), ...shown('CommandOrControl+=') },
+    { label: t.t('menu.view.zoomOut'), click: () => h.scale(-1), ...shown('CommandOrControl+-') },
+    { label: t.t('menu.view.zoomReset'), click: () => h.scale(0), ...shown('CommandOrControl+0') },
+    { type: 'separator' },
+    check('showInvisibles', t.t('menu.view.showInvisibles'), shown('CommandOrControl+Shift+8')),
+    check('blockLabels', t.t('menu.view.blockLabels')),
+    { type: 'separator' },
+    check('linkToSource', t.t('menu.view.linkToSource')),
+    check('linkToVisual', t.t('menu.view.linkToVisual')),
+    { type: 'separator' },
+    { label: t.t('menu.view.language'), submenu: languages },
+  ];
   if (m.dev) {
     view.push(
       { type: 'separator' },
@@ -80,10 +112,27 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
       ],
     },
     {
+      label: t.t('menu.edit'),
+      submenu: [
+        { label: t.t('menu.edit.undo'), enabled: p, click: () => h.command({ type: 'undo' }), ...shown('CommandOrControl+Z') },
+        { label: t.t('menu.edit.redo'), enabled: p, click: () => h.command({ type: 'redo' }), ...shown('CommandOrControl+Y') },
+        { type: 'separator' },
+        { label: t.t('menu.edit.cut'), role: 'cut' },
+        { label: t.t('menu.edit.copy'), role: 'copy' },
+        { label: t.t('menu.edit.paste'), role: 'paste' },
+        { type: 'separator' },
+        { label: t.t('menu.edit.italic'), enabled: p, click: () => h.command({ type: 'italic' }), ...shown('CommandOrControl+I') },
+        { label: t.t('menu.edit.bold'), enabled: p, click: () => h.command({ type: 'bold' }), ...shown('CommandOrControl+B') },
+      ],
+    },
+    {
       label: t.t('menu.go'),
       submenu: [
-        { label: t.t('menu.go.previousDocument'), accelerator: 'CommandOrControl+PageUp', enabled: m.hasProject, click: () => h.previousDocument() },
-        { label: t.t('menu.go.nextDocument'), accelerator: 'CommandOrControl+PageDown', enabled: m.hasProject, click: () => h.nextDocument() },
+        { label: t.t('menu.go.previousDocument'), accelerator: 'CommandOrControl+PageUp', enabled: p, click: () => h.previousDocument() },
+        { label: t.t('menu.go.nextDocument'), accelerator: 'CommandOrControl+PageDown', enabled: p, click: () => h.nextDocument() },
+        { type: 'separator' },
+        { label: t.t('menu.go.previousParagraph'), enabled: p, click: () => h.command({ type: 'previousParagraph' }), ...shown('CommandOrControl+Up') },
+        { label: t.t('menu.go.nextParagraph'), enabled: p, click: () => h.command({ type: 'nextParagraph' }), ...shown('CommandOrControl+Down') },
       ],
     },
     { label: t.t('menu.view'), submenu: view },

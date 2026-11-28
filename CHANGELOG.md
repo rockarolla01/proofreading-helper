@@ -1,5 +1,34 @@
 # Changelog
 
+## Phase 4 — Visual editor (2026-11-28)
+
+The text pane is editable. It edits the XHTML source through minimal changes, so markup it doesn't touch stays byte
+for byte; both panes share one undo history.
+
+- **Typing**: every input is intercepted (`beforeinput`) and turned into a core edit, applied to the source as one
+  CodeMirror transaction; only the changed paragraphs are rendered again and the caret is put back. IME and dead
+  keys (composition) are applied once when they finish. Anything not handled is refused with a message in the status
+  bar, never passed through. Paste is plain text; copy gives the displayed text without markers.
+- **Editing**: Ctrl+Z / Ctrl+Y (shared with the source pane), Ctrl+I / Ctrl+B on a selection or for the next text
+  you type, Enter splits a paragraph, Backspace / Delete at its edge merges (a dialog names the attributes a merge
+  would drop), Backspace next to a marker selects it first; page and `id` anchors can only be removed in the source.
+- **Spaces**: the text pane never writes whitespace you can't see. A space typed before a space steps over it, a
+  space at the end of a paragraph is held until text follows, and a word deleted between two spaces is retyped
+  between them (`Dear ol Sir` → delete `ol` → type `an` → `Dear an Sir`). Core: `insertText(…, { at })` and
+  `insertAt` on deletions (ARCHITECTURE §7.1 rule 2a).
+- **While the source has errors** the text pane is read-only under the banner and resumes as soon as it parses.
+- **View** (stored in `app-state.json`): single-line paragraphs (Ctrl+L), text size (Ctrl+= / Ctrl+- / Ctrl+0), show
+  invisible characters (Ctrl+Shift+8), paragraph tags in the margin; the current paragraph keeps its place on screen
+  when the mode or size changes.
+- **Navigation and linking**: the current paragraph is highlighted in both panes; *Paragraph N / M* in the status
+  bar; Ctrl+↑ / Ctrl+↓; the text caret selects the same place in the source, and the source caret shows its paragraph
+  in the text pane (each direction can be switched off in *View*).
+- **Menus**: new *Edit* menu; *Go* has previous / next paragraph; *View* has the view settings. Shortcuts are handled
+  in the editors, so they work with any keyboard layout. All new strings in English and Russian.
+- **Tests**: 257 unit tests (25 new for the input planning and shortcuts, named core tests for rule 2a) + 23 E2E
+  tests (15 new, with real keyboard input); the corpus test also deletes and retypes a word in every editable block
+  (198 files, 11,916 checks, byte-identical).
+
 ## Phase 3 — Source editor and save pipeline (2026-11-28)
 
 Source editing is safe on its own; the text pane is still read-only (Phase 4).
@@ -7,7 +36,8 @@ Source editing is safe on its own; the text pane is still read-only (Phase 4).
 - **Source editor**: CodeMirror 6 with XML highlighting, line numbers, search and replace (Ctrl+F), undo per
   document, and the core's diagnostics in the gutter and as underlines. Line separator `"
 "` only, so LF, CRLF and
-  mixed files round-trip byte for byte; `` is hidden. A BOM is kept. No auto-closing tags (D21). The editor's
+  mixed files round-trip byte for byte; `
+` is hidden. A BOM is kept. No auto-closing tags (D21). The editor's
   phrases are translated.
 - **Session**: every opened document keeps its editor state (draft and undo history) in memory while you switch.
   The source is re-parsed 250 ms after a change; while it has errors the text pane keeps the last valid projection

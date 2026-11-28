@@ -23,9 +23,30 @@ The first start shows *No project open*. *New project…* asks for a name, the s
 folder (the one that contains `META-INF/container.xml`). For the reference book that is
 `..\lovecraft-selected-letters-epub\lovecraft-selected-letters-1\src` with a PDF from `pdf_source\`.
 
-The source pane (bottom) is editable; the text pane is still read-only. Edits are saved automatically 1.5 s after
-you stop typing, when you switch documents, on *File → Save* (Ctrl+S) and on close. A document with XML errors is
-never written into the EPUB: its draft is kept in memory and in the recovery journal, and offered again after a crash.
+Both the text pane (middle) and the source pane (bottom) are editable. They edit the same text: the text pane turns
+each keystroke into a minimal change of the XHTML source, so markup it doesn't touch stays byte for byte, and the two
+panes share one undo history. Edits are saved automatically 1.5 s after you stop typing, when you switch documents,
+on *File → Save* (Ctrl+S) and on close. A document with XML errors is never written into the EPUB: its draft is kept
+in memory and in the recovery journal, and offered again after a crash; the text pane pauses editing until the
+errors are fixed in the source.
+
+Keys in the text pane:
+
+| Keys | Action |
+|---|---|
+| Ctrl+Z / Ctrl+Y | Undo / redo (shared with the source pane) |
+| Ctrl+I / Ctrl+B | Italic / bold on the selection; with no selection, for the next text you type |
+| Enter | Split the paragraph |
+| Backspace at the start / Delete at the end of a paragraph | Merge with the previous / next one (asks if attributes would be dropped) |
+| Backspace / Delete next to a marker | Select the marker; again to delete it (page anchors and `id` anchors only in the source) |
+| Ctrl+↑ / Ctrl+↓ | Previous / next paragraph |
+| Ctrl+L | Single-line / multi-line paragraphs |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Larger / smaller / normal text |
+| Ctrl+Shift+8 | Show invisible characters (NBSP, soft hyphen, zero-width) |
+| Ctrl+PgUp / Ctrl+PgDn | Previous / next document |
+
+Shortcuts work with any keyboard layout (Ctrl+Z is the same key with the Russian layout). *View* also has paragraph
+tags in the margin and the two caret-linking switches (text caret → source, source caret → text).
 
 State, logs, backups (`backups\<project>\originals`, `history`, `copies`) and the recovery journal live in
 `%APPDATA%\EpubProofreader\`. The only files written into the EPUB folder are the XHTML documents you edit (through
@@ -47,8 +68,9 @@ npm run test:watch    # re-run on every change
 npm run typecheck     # TypeScript type check: node, renderer and e2e configs (no output = OK)
 ```
 
-The unit tests live in `tests/core/` (the editing core), `tests/main/` (state files and projects, in temp folders) and
-`tests/shared/` (message catalogs, the menu, no literal UI strings). Their fixtures in `tests/fixtures/` are chapters
+The unit tests live in `tests/core/` (the editing core), `tests/main/` (state files and projects, in temp folders),
+`tests/renderer/` (the session layer, and how the text pane turns keys into edits) and `tests/shared/` (message
+catalogs, the menu, no literal UI strings). Their fixtures in `tests/fixtures/` are chapters
 copied from the reference book plus a trimmed mini EPUB. `npm test` also runs the property tests (400 random edit sequences). For a heavier run, set
 `EPW_PROP_RUNS`:
 
@@ -67,7 +89,8 @@ When a property test fails, fast-check prints a shrunk `Counterexample` (a list 
 The corpus test runs over every XHTML file of a real book (an extracted EPUB directory, the folder that contains
 `META-INF/`). For each file it checks that opening it leaves the source unchanged. For every editable paragraph it
 also checks that typing one character at the start, middle and end, then deleting it, gives back byte-identical
-source. It is opt-in, because it takes about 80 s on the reference book.
+source, and that deleting a word with Ctrl+Backspace and typing it again key by key does too. It is opt-in, because
+it takes about two minutes on the reference book.
 
 PowerShell:
 

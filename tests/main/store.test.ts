@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Debouncer, withRetry, writeFileAtomic } from '../../src/main/atomic.js';
 import { APP_STATE_VERSION, DEFAULT_PANE_SIZES, MAX_RECENT, sanitizePaneSizes, StateStore } from '../../src/main/store.js';
+import { DEFAULT_VIEW } from '../../src/shared/view.js';
 import { silentLog } from './log.js';
 
 let dir: string;
@@ -64,7 +65,7 @@ describe('atomic write', () => {
 describe('state store (ARCHITECTURE §6.5)', () => {
   test('defaults when there is no state yet', async () => {
     const s = await new StateStore(dir, silentLog()).load();
-    expect(s).toEqual({ schemaVersion: APP_STATE_VERSION, paneSizes: DEFAULT_PANE_SIZES, recentProjectIds: [], uiLanguage: 'system' });
+    expect(s).toEqual({ schemaVersion: APP_STATE_VERSION, paneSizes: DEFAULT_PANE_SIZES, recentProjectIds: [], uiLanguage: 'system', view: DEFAULT_VIEW });
   });
 
   test('app state round-trips through app-state.json with a schema version', async () => {
@@ -74,6 +75,7 @@ describe('state store (ARCHITECTURE §6.5)', () => {
       s.window = { x: 10, y: 20, width: 1200, height: 900, maximized: true };
       s.paneSizes = [2, 1, 1];
       s.uiLanguage = 'ru';
+      s.view = { ...s.view, epubScale: 1.25, layout: 'single', showInvisibles: true };
     });
     await a.flush();
     const raw = await readJson(path.join(dir, 'app-state.json'));
@@ -82,6 +84,7 @@ describe('state store (ARCHITECTURE §6.5)', () => {
     expect(b.window).toEqual({ x: 10, y: 20, width: 1200, height: 900, maximized: true });
     expect(b.paneSizes).toEqual([0.5, 0.25, 0.25]);
     expect(b.uiLanguage).toBe('ru');
+    expect(b.view).toEqual({ ...DEFAULT_VIEW, epubScale: 1.25, layout: 'single', showInvisibles: true });
   });
 
   test('a corrupt file is moved aside and defaults are used', async () => {
@@ -96,13 +99,15 @@ describe('state store (ARCHITECTURE §6.5)', () => {
   test('invalid fields fall back to defaults one by one', async () => {
     await writeFile(
       path.join(dir, 'app-state.json'),
-      JSON.stringify({ schemaVersion: 1, paneSizes: [1, -1, 2], window: { x: 'a' }, recentProjectIds: ['a', 3, 'a', 'b'], uiLanguage: 'ru' }),
+      JSON.stringify({ schemaVersion: 1, paneSizes: [1, -1, 2], window: { x: 'a' }, recentProjectIds: ['a', 3, 'a', 'b'], uiLanguage: 'ru', view: { epubScale: 'big', layout: 'single', linkToSource: 1, showInvisibles: true } }),
     );
     const s = await new StateStore(dir, silentLog()).load();
     expect(s.paneSizes).toEqual(DEFAULT_PANE_SIZES);
     expect(s.window).toBeUndefined();
     expect(s.recentProjectIds).toEqual(['a', 'b']);
     expect(s.uiLanguage).toBe('ru');
+    // View settings are checked field by field too.
+    expect(s.view).toEqual({ ...DEFAULT_VIEW, layout: 'single', showInvisibles: true });
   });
 
   test('a file from a newer version is never overwritten', async () => {

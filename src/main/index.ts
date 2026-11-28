@@ -13,6 +13,7 @@ import { initLog } from './log.js';
 import { menuTemplate } from './menu.js';
 import { ProjectService } from './projects.js';
 import { sanitizePaneSizes, StateStore, type WindowBounds } from './store.js';
+import { DEFAULT_VIEW, sanitizeView, stepScale, type ViewSettings } from '../shared/view.js';
 
 const dev = !app.isPackaged;
 /** Automated runs: an off-screen, inactive window (pdf.js and rAF are throttled for hidden windows, §10). */
@@ -219,7 +220,7 @@ function updateTitle(): void {
 
 async function rebuildMenu(): Promise<void> {
   const template = menuTemplate(
-    { t, dev, hasProject: projects.project !== null, recent: await store.recentProjects(), language: languageState() },
+    { t, dev, hasProject: projects.project !== null, recent: await store.recentProjects(), language: languageState(), view: store.state.view },
     {
       newProject: () => send('command', { type: 'newProject' }),
       // Through the renderer, so it saves its drafts first.
@@ -228,6 +229,10 @@ async function rebuildMenu(): Promise<void> {
       save: () => send('command', { type: 'save' }),
       nextDocument: () => send('command', { type: 'nextDocument' }),
       previousDocument: () => send('command', { type: 'previousDocument' }),
+      command: (c) => send('command', c),
+      toggleView: (key) => void setView({ [key]: !store.state.view[key] }),
+      toggleLayout: () => void setView({ layout: store.state.view.layout === 'single' ? 'multi' : 'single' }),
+      scale: (step) => void setView({ epubScale: step === 0 ? DEFAULT_VIEW.epubScale : stepScale(store.state.view.epubScale, step) }),
       setLanguage: (s) => void setLanguage(s),
       openLogs: () => void shell.openPath(log.dir),
       about: () => void showAbout(),
@@ -246,6 +251,15 @@ async function showAbout(): Promise<void> {
     detail: t.t('dialog.about.detail'),
     buttons: [t.t('dialog.ok')],
   });
+}
+
+/** View settings (§8): stored globally, shown in the View menu, sent to the renderer. */
+async function setView(patch: Partial<ViewSettings>): Promise<ViewSettings> {
+  const view = sanitizeView(patch, store.state.view);
+  store.update((s) => (s.view = view));
+  await rebuildMenu();
+  send('viewChanged', view);
+  return view;
 }
 
 async function setLanguage(setting: string): Promise<LanguageState> {
@@ -308,6 +322,7 @@ function registerIpc(): void {
     const state = {
       language: languageState(),
       paneSizes: store.state.paneSizes,
+      view: store.state.view,
       recent: await store.recentProjects(),
       appVersion: app.getVersion(),
       dev,
@@ -378,6 +393,8 @@ function registerIpc(): void {
     const s = sanitizePaneSizes(sizes);
     if (s) store.update((st) => (st.paneSizes = s));
   });
+
+  handle('setViewSettings', (_e, patch) => setView(patch));
 
   handle('setLanguage', (_e, setting) => {
     if (!isString(setting)) throw new Error('bad language');

@@ -1,10 +1,15 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Transaction } from '@codemirror/state';
+import { stepScale, DEFAULT_VIEW, type ViewSettings } from '../../shared/view.js';
+import { setCurrentBlock } from '../source/editor.js';
+import type { VisualEditor, VisualStatus } from '../visual/editor.js';
+import { matchShortcut } from '../visual/keys.js';
 import type { Diagnostic } from '../../core/types.js';
 import type { AppError, DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
-import { contentOf, saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
+import { saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
 import { SourceEditor } from '../source/SourceEditor.js';
 import { VisualView } from '../visual/VisualView.js';
-import { GLYPH, logError } from './api.js';
+import { api, GLYPH, logError } from './api.js';
 import { ConflictDialog } from './ConflictDialog.js';
 import { errorText, useI18n } from './i18n.js';
 import { PaneLayout } from './PaneLayout.js';
@@ -18,7 +23,9 @@ export function Workspace({
   onNavigate,
   paneSizes,
   onPaneSizes,
+  view,
 }: {
+  view: ViewSettings;
   opened: OpenedProject;
   session: Session;
   href: string;
@@ -30,7 +37,9 @@ export function Workspace({
   useSyncExternalStore(session.subscribe, () => session.version);
   const [load, setLoad] = useState<Load | null>(null);
   /** A message about this document (a copy was saved, a reload failed). */
-  const [notice, setNotice] = useState<{ href: string; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ href: string; text: string; transient?: boolean } | null>(null);
+  const [visual, setVisual] = useState<VisualStatus | null>(null);
+  const editor = useRef<VisualEditor | null>(null);
   const docs = opened.documents;
   const index = docs.findIndex((d) => d.href === href);
 
@@ -51,6 +60,67 @@ export function Workspace({
       void session.save(href);
     };
   }, [session, href]);
+
+  // A refusal is shown for a while; other notices stay until the document changes.
+  useEffect(() => {
+    if (!notice?.transient) return;
+    const timer = setTimeout(() => setNotice((n) => (n === notice ? null : n)), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // Editing commands from the Edit and Go menus.
+  useEffect(
+    () =>
+      api.on('command', (c) => {
+        if (c.type === 'undo' || c.type === 'redo' || c.type === 'italic' || c.type === 'bold' || c.type === 'previousParagraph' || c.type === 'nextParagraph') {
+          editor.current?.command(c.type);
+        }
+      }),
+    [],
+  );
+
+  // View shortcuts work in every pane (layout-independent, §3.3); main stores the setting and updates the menu.
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const v = viewRef.current;
+      let patch: Partial<ViewSettings> | null = null;
+      switch (matchShortcut(e)) {
+        case 'toggleLayout':
+          patch = { layout: v.layout === 'single' ? 'multi' : 'single' };
+          break;
+        case 'scaleUp':
+          patch = { epubScale: stepScale(v.epubScale, 1) };
+          break;
+        case 'scaleDown':
+          patch = { epubScale: stepScale(v.epubScale, -1) };
+          break;
+        case 'scaleReset':
+          patch = { epubScale: DEFAULT_VIEW.epubScale };
+          break;
+        case 'toggleInvisibles':
+          patch = { showInvisibles: !v.showInvisibles };
+          break;
+      }
+      if (!patch) return;
+      e.preventDefault();
+      void api.setViewSettings(patch);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  /** Caret linking source → text (§8): highlight the paragraph in both panes, scroll the text pane to it. */
+  const onSourceCaret = (offset: number) => {
+    const ed = editor.current;
+    if (!ed || !viewRef.current.linkToVisual) return;
+    const block = ed.revealSource(offset);
+    if (block) session.dispatch(href, { effects: setCurrentBlock.of(block.range), annotations: Transaction.addToHistory.of(false) });
+  };
 
   const doc = load?.href === href && !load.error ? session.get(href) : undefined;
   const error = load?.href === href ? load.error : undefined;
@@ -80,16 +150,23 @@ export function Workspace({
         </section>
         <section className="pane-body visual-pane" aria-label={i18n.t('pane.visual')}>
           {pane((d) => (
-            <VisualView href={d.href} valid={d.lastValid} current={d.parsedContent === contentOf(d) ? d.parsed : null} />
+            <VisualView
+              session={session}
+              doc={d}
+              view={view}
+              editorRef={editor}
+              onNotice={(text) => setNotice({ href, text, transient: true })}
+              onStatus={setVisual}
+            />
           ))}
         </section>
         <section className="pane-body source-pane" aria-label={i18n.t('pane.source')}>
           {pane((d) => (
-            <SourceEditor session={session} doc={d} />
+            <SourceEditor session={session} doc={d} onCaret={onSourceCaret} />
           ))}
         </section>
       </PaneLayout>
-      <StatusBar href={href} doc={doc} notice={notice?.href === href ? notice.text : null} />
+      <StatusBar href={href} doc={doc} visual={doc ? visual : null} view={view} notice={notice?.href === href ? notice.text : null} />
       {conflict && <ConflictDialog document={documentName(docs, href)} onChoose={resolve} />}
     </div>
   );
@@ -152,9 +229,27 @@ function SaveState({ doc }: { doc: SessionDoc }) {
   }
 }
 
-function StatusBar({ href, doc, notice }: { href: string; doc: SessionDoc | undefined; notice: string | null }) {
+function StatusBar({
+  href,
+  doc,
+  visual,
+  view,
+  notice,
+}: {
+  href: string;
+  doc: SessionDoc | undefined;
+  visual: VisualStatus | null;
+  view: ViewSettings;
+  notice: string | null;
+}) {
   const i18n = useI18n();
   const items: string[] = [];
+  if (visual && visual.blockIndex >= 0) items.push(i18n.t('status.paragraph', { index: visual.blockIndex + 1, count: visual.blockCount }));
+  const marks = visual?.pending?.marks;
+  if (marks?.italic !== undefined) items.push(i18n.t(marks.italic ? 'status.pending.italicOn' : 'status.pending.italicOff'));
+  if (marks?.bold !== undefined) items.push(i18n.t(marks.bold ? 'status.pending.boldOn' : 'status.pending.boldOff'));
+  if (view.layout === 'single') items.push(i18n.t('status.singleLine'));
+  if (view.epubScale !== 1) items.push(i18n.t('status.scale', { percent: Math.round(view.epubScale * 100) }));
   let first: Diagnostic | undefined;
   if (doc) {
     const p = doc.parsed;

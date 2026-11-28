@@ -1,4 +1,4 @@
-import type { EditorState } from '@codemirror/state';
+import { Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
 import { openDocument, type OpenDocument } from '../../core/document.js';
 import type { Api, AppError, RecoveryEntry, Result } from '../../shared/ipc.js';
 
@@ -70,6 +70,16 @@ export function saveStatus(d: SessionDoc): SaveStatus {
 
 export type ConflictChoice = 'reload' | 'overwrite' | 'copy';
 
+/**
+ * The editor view that shows one document (the source pane). Visual edits and undo go through it while it
+ * shows that document's state, so the view stays in step; otherwise the state is updated directly.
+ */
+export interface EditorTarget {
+  readonly href: string;
+  readonly state: EditorState;
+  dispatch(tr: Transaction | TransactionSpec): void;
+}
+
 interface Timers {
   parse?: ReturnType<typeof setTimeout>;
   save?: ReturnType<typeof setTimeout>;
@@ -84,6 +94,7 @@ export class Session {
   private snapshotTimer: ReturnType<typeof setInterval> | undefined;
   private snapshotting: Promise<void> = Promise.resolve();
   private disposed = false;
+  private target: EditorTarget | null = null;
   /** Bumped on every change; React reads it through `useSyncExternalStore`. */
   version = 0;
 
@@ -167,6 +178,48 @@ export class Session {
     };
     this.docs.set(href, d);
     return d;
+  }
+
+  /** The source pane's view registers itself here (`null` when it goes away). */
+  attach(target: EditorTarget | null): void {
+    this.target = target;
+  }
+
+  /**
+   * Apply a transaction to a document: visual edits, undo/redo from the text pane, caret linking (§3.1).
+   * One buffer, so both editors share one undo history.
+   */
+  dispatch(href: string, spec: Transaction | TransactionSpec): void {
+    const d = this.docs.get(href);
+    if (!d || this.disposed) return;
+    const t = this.target;
+    if (t && t.href === href && t.state === d.state) {
+      t.dispatch(spec);
+      return;
+    }
+    const tr = spec instanceof Transaction ? spec : d.state.update(spec);
+    this.update(href, tr.state, tr.docChanged);
+  }
+
+  /**
+   * The parse of the current text, now (not after the debounce). The visual editor needs it before every
+   * edit, since the source may have changed in the last `parseMs`.
+   */
+  parseNow(href: string): OpenDocument | null {
+    const d = this.docs.get(href);
+    if (!d) return null;
+    if (this.reparse(d)) this.emit();
+    return d.parsed;
+  }
+
+  /** A parse the caller already made of exactly the current text (a visual edit parses its result). */
+  adoptParse(href: string, content: string, parsed: OpenDocument): void {
+    const d = this.docs.get(href);
+    if (!d || contentOf(d) !== content || d.parsedContent === content) return;
+    d.parsed = parsed;
+    d.parsedContent = content;
+    if (parsed.valid) d.lastValid = parsed;
+    this.emit();
   }
 
   /** The editor's new state after a transaction. */

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { menuTemplate, type MenuHandlers } from '../../src/main/menu.js';
 import { createTranslator, PSEUDO_LOCALE } from '../../src/shared/i18n/index.js';
+import { DEFAULT_VIEW } from '../../src/shared/view.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 
@@ -46,6 +47,7 @@ describe('native menu', () => {
         hasProject: true,
         recent: [{ id: 'a', name: 'R&D letters', pdfPath: '', epubRoot: '', openedAt: '' }],
         language: { setting: 'system', locale: PSEUDO_LOCALE, available: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Русский' }] },
+        view: DEFAULT_VIEW,
       },
       noop,
     );
@@ -57,7 +59,7 @@ describe('native menu', () => {
 
   test('without a project, project commands are disabled; no recent → a disabled note', () => {
     const items = menuTemplate(
-      { t: createTranslator('en'), dev: false, hasProject: false, recent: [], language: { setting: 'en', locale: 'en', available: [] } },
+      { t: createTranslator('en'), dev: false, hasProject: false, recent: [], language: { setting: 'en', locale: 'en', available: [] }, view: DEFAULT_VIEW },
       noop,
     );
     const file = items[0]!.submenu as Electron.MenuItemConstructorOptions[];

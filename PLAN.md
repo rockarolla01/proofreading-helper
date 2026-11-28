@@ -142,21 +142,35 @@ where the plan was silent are in ARCHITECTURE §6.2, §6.4 and D20–D22.
 
 ### Phase 4 — Visual editor
 
-- [ ] Render the projection editable (`contenteditable` root, our stylesheet, atomic markers incl. page markers `⟨30⟩`).
-- [ ] `beforeinput` → `core` edit operations → CodeMirror transaction → block re-render → caret restore. Composition
+- [x] Render the projection editable (`contenteditable` root, our stylesheet, atomic markers incl. page markers `⟨30⟩`).
+- [x] `beforeinput` → `core` edit operations → CodeMirror transaction → block re-render → caret restore. Composition
       handling. Event types not handled are refused, never passed through.
-- [ ] Undo/redo routed to CodeMirror history.
-- [ ] Ctrl+I / Ctrl+B on a selection and as a pending mark. Enter = split, Backspace/Delete at a block edge = merge
+- [x] Undo/redo routed to CodeMirror history.
+- [x] Ctrl+I / Ctrl+B on a selection and as a pending mark. Enter = split, Backspace/Delete at a block edge = merge
       (with the attribute confirmation).
-- [ ] Read-only banner while the source is invalid.
-- [ ] Single-line / multi-line modes, display scale; position kept on change (§8).
-- [ ] Current-block highlight, paragraph N/M indicator, next/previous paragraph, caret linking with the source (both
+- [x] Read-only banner while the source is invalid.
+- [x] Single-line / multi-line modes, display scale; position kept on change (§8).
+- [x] Current-block highlight, paragraph N/M indicator, next/previous paragraph, caret linking with the source (both
       directions, can be switched off).
-- [ ] Show invisibles. Optional block gutter labels.
-- [ ] E2E smoke test: edit a word inside `<i>` in a fixture project → exact bytes on disk.
+- [x] Show invisibles. Optional block gutter labels.
+- [x] E2E smoke test: edit a word inside `<i>` in a fixture project → exact bytes on disk.
 
 **Exit criteria**: a full chapter of the reference book can be proofread with visual editing only. `git diff` of the
 EPUB folder shows only the intended changes.
+
+**Result**: met for everything a test can check; the hands-on pass over a whole chapter with a real keyboard
+(including the Russian and US-International layouts) is still to be done by hand. `npm run test:e2e` drives the
+built app with real keyboard input through Chromium (15 new tests): an edit inside `<i>` writes exactly that change
+and every other file and the PDF keep their hashes; typing, Backspace, Ctrl+Backspace, undo/redo in the shared
+history (also with the Russian layout's key values), Ctrl+I on a selection and as a pending mark, the held trailing
+space, split and merge (with the confirmation and *Cancel*), anchor protection, Shift+Enter and multi-paragraph paste
+refused, IME composition, caret linking in both directions, Ctrl+↑/↓, view settings from the keyboard stored in
+`app-state.json`, and the read-only banner; at the end the file differs from the original by exactly the intended
+edits. The first run found that collapsed spaces made "delete a word, retype it" write `Dear  dearSir`; the fix is
+§7.1 rule 2a (D24), and the corpus test now also deletes and retypes a word in every editable block of the reference
+book (198 files, 11,916 checks, all byte-identical). How a key becomes an edit is a pure module
+(`renderer/visual/intent.ts`) with its own unit tests. Choices made where the plan was silent are in ARCHITECTURE
+§3.3, §7.1, §8 and D23–D25.
 
 ### Phase 5 — PDF viewer
 - [ ] pdf.js through the IPC range transport (Phase 0), worker enabled, `page.cleanup()` for pages left behind, canvas pool.
@@ -224,7 +238,7 @@ across the whole reference book, including after the illustration plates.
 | Ctrl+J | PDF to the caret's printed page |
 | Ctrl+↑ / Ctrl+↓ | Previous / next paragraph |
 | Ctrl+PgUp / Ctrl+PgDn | Previous / next document |
-| Ctrl+= / Ctrl+- | EPUB display scale |
+| Ctrl+= / Ctrl+- / Ctrl+0 | EPUB display scale: larger / smaller / 100 % |
 | Ctrl+L | Toggle single-line / multi-line |
 | Ctrl+D | New bookmark |
 | Ctrl+Shift+8 | Show invisibles |

@@ -1,6 +1,7 @@
 import { EditorState } from '@codemirror/state';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createTranslator } from '../../shared/i18n/index.js';
+import { DEFAULT_VIEW, type ViewSettings } from '../../shared/view.js';
 import type { AppError, InitialState, LanguageState, MenuCommand, NewProjectInput, OpenedProject, PaneSizes, ProjectSummary, RecoveryEntry, Result } from '../../shared/ipc.js';
 import { DEFAULT_TIMING, Session } from '../session/session.js';
 import { editorExtensions } from '../source/editor.js';
@@ -18,6 +19,7 @@ export function App() {
   const [opened, setOpened] = useState<OpenedProject | null>(null);
   const [href, setHref] = useState<string | null>(null);
   const [paneSizes, setPaneSizes] = useState<PaneSizes>([0.45, 0.3, 0.25]);
+  const [view, setView] = useState<ViewSettings>(DEFAULT_VIEW);
   const [openError, setOpenError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newProject, setNewProject] = useState(false);
@@ -83,12 +85,14 @@ export function App() {
         setLanguage(s.language);
         setRecent(s.recent);
         setPaneSizes(s.paneSizes);
+        setView(s.view);
         applyOpen(s.lastProject);
       },
       (e: unknown) => logError('initial state', e),
     );
     const off = [
       api.on('languageChanged', setLanguage),
+      api.on('viewChanged', setView),
       api.on('recentChanged', setRecent),
       api.on('projectChanged', (r) => applyOpen(r)),
     ];
@@ -143,6 +147,12 @@ export function App() {
       case 'save':
         if (session && href) void session.save(href);
         return;
+      case 'nextDocument':
+      case 'previousDocument':
+        break;
+      default:
+        // Editing commands: handled by the workspace.
+        return;
     }
     if (!opened || !href) return;
     const i = opened.documents.findIndex((d) => d.href === href);
@@ -189,7 +199,7 @@ export function App() {
             }}
           />
         ) : (
-          <Workspace opened={opened} session={session} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} />
+          <Workspace opened={opened} session={session} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} view={view} />
         )
       ) : (
         <Welcome

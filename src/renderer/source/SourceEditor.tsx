@@ -12,13 +12,26 @@ export type EditorHost = HTMLDivElement & { epwView?: EditorView };
  * The bottom pane: one CodeMirror view. Each document has its own `EditorState` in the session (so its undo
  * history and draft survive a document switch); the view shows the current one (§3.1).
  */
-export function SourceEditor({ session, doc }: { session: Session; doc: SessionDoc }) {
+export function SourceEditor({
+  session,
+  doc,
+  onCaret,
+}: {
+  session: Session;
+  doc: SessionDoc;
+  /** The person moved the caret in the source (caret linking source → text, §8). */
+  onCaret?: (offset: number) => void;
+}) {
   const i18n = useI18n();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const shownHref = useRef(doc.href);
   /** The parse whose diagnostics the view shows. */
   const shownParse = useRef<OpenDocument | null>(null);
+  const caretListener = useRef(onCaret);
+  useLayoutEffect(() => {
+    caretListener.current = onCaret;
+  });
 
   useLayoutEffect(() => {
     const v = new EditorView({
@@ -27,12 +40,28 @@ export function SourceEditor({ session, doc }: { session: Session; doc: SessionD
       dispatchTransactions(trs, v) {
         v.update(trs);
         session.update(shownHref.current, v.state, trs.some((tr) => tr.docChanged));
+        // Only the person's own moves in this pane; linking from the text pane arrives without focus here.
+        if (v.hasFocus && trs.some((tr) => tr.selection || tr.docChanged)) {
+          const head = v.state.selection.main.head;
+          queueMicrotask(() => caretListener.current?.(head));
+        }
       },
     });
     view.current = v;
+    // Visual edits and undo from the text pane go through this view while it shows their document.
+    session.attach({
+      get href() {
+        return shownHref.current;
+      },
+      get state() {
+        return v.state;
+      },
+      dispatch: (tr) => v.dispatch(tr as Parameters<EditorView['dispatch']>[0]),
+    });
     // For the E2E tests, which read the whole text (CodeMirror renders only the visible lines).
     (host.current as EditorHost).epwView = v;
     return () => {
+      session.attach(null);
       v.destroy();
       view.current = null;
     };

@@ -89,7 +89,7 @@ export function deleteDisplayRange(ctx: EditContext, block: Block, a: number, b:
   const changes = buildChanges(ranges);
   const applied = apply(ctx, changes);
   const at = mapOffset(changes, units[0]!.from, -1);
-  return { kind: 'change', changes, caret: caretAt(ctx, applied, block.index, at) };
+  return { kind: 'change', changes, caret: caretAt(ctx, applied, block.index, at), insertAt: at };
 }
 
 function isWordChar(u: Unit | undefined): boolean {
