@@ -1,6 +1,6 @@
 # EPUB Proofreading Workbench — Architecture
 
-Status: Phase 0 and Phase 1 (core library) done. Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
+Status: Phase 0, Phase 1 (core library) and Phase 2 (shell, projects, navigation, localization) done. Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
 
 This document records the technology choices, the core design, and the exact editing rules. The editing rules are the part
 most likely to be got wrong, so they are specified precisely and every rule has a test (see §10).
@@ -41,6 +41,7 @@ edit takes a few milliseconds. The PDF is the only large-data concern.
 | Persistence | **JSON files** in `%APPDATA%\EpubProofreader\`, written atomically | The data is tiny. SQLite would only add native-module build friction. |
 | Logging | `electron-log` → `%APPDATA%\EpubProofreader\logs\` | |
 | Tests | **Vitest** (core + main), **fast-check** (property tests), **Playwright for Electron** (E2E smoke) | |
+| Lint | **oxlint** (`.oxlintrc.json`) | typescript-eslint needs the TypeScript JS API, which TypeScript 7 doesn't have (D18). |
 | Packaging | **electron-builder** — per-user NSIS installer (main), portable `.exe` (extra) | The portable format unpacks itself on every start (~10 s, Phase 0). |
 
 Rejected:
@@ -137,7 +138,19 @@ src/
     i18n/          message catalogs (en.ts, ru.ts, …), formatter, locale resolution (§4.1)
 tests/
   fixtures/        XHTML fixtures taken from the reference book + a mini EPUB directory
+  core/ main/ shared/   unit tests (Vitest)
+  e2e/             smoke tests against the built app (`npm run test:e2e`)
 ```
+
+Type checking uses one config per environment, so the core can't use the DOM by accident: `tsconfig.json` (core,
+shared, main, preload, unit tests: ES2022 + Node types), `src/renderer/tsconfig.json` (DOM, JSX) and
+`tests/e2e/tsconfig.json`. The main process is ESM. The preload script is built as CommonJS (`index.cjs`), because
+Electron runs a **sandboxed** preload only as CommonJS (D19). The renderer gets a Content-Security-Policy on build
+(`script-src 'self'`); it can't navigate or open windows.
+
+The project, the document list and the current document live in main (`ProjectService`, no Electron dependency, so it
+is unit-tested). The renderer reads a document through `readDocument(href)`, which accepts only spine documents of the
+open book and never leaves the EPUB folder. It parses and projects the document with the core itself.
 
 The **main process owns every filesystem write**. The renderer never gets a generic "write file" call — only
 `saveDocument(projectId, href, content, expectedHash)`, which goes through the write guard (§6.1).
@@ -160,7 +173,10 @@ No code, IPC or architecture change is needed. The first languages are **English
 - **The core stays language-neutral.** Refusals and diagnostics carry a stable `code` (e.g. `edit/empty-link`,
   `lint/empty-inline`) and `params`, plus an English `message` for logs and tests. The UI shows the catalog entry for
   `core.<code>`. For an unknown code, such as a saxes error text we don't map, it shows the English message with its
-  line/column. (Phase 1 refusals currently return only English text; adding codes is the first Phase 2 item.)
+  line/column. All codes and their English templates are listed in `src/core/messages.ts` (`CORE_MESSAGES`); a test
+  checks that every catalog has an entry for each of them.
+- **Glyph-only labels** (`◀`, `×`) are not language text; they are named constants (`GLYPH`) and always carry a
+  translated `aria-label`.
 - **Language setting**: `uiLanguage: 'system' | <locale>` in `app-state.json`. `'system'` picks the best available
   catalog from the OS preferred languages, otherwise English. Changing it takes effect **without a restart**: the
   renderer re-renders through a React context, and main rebuilds the menu and window title.
@@ -174,7 +190,9 @@ No code, IPC or architecture change is needed. The first languages are **English
 - **Tests**:
   - every catalog has exactly the English keys and the same placeholders per key;
   - plural entries cover the plural categories of their locale;
-  - a lint rule forbids string literals in JSX text and in user-facing props in `src/renderer`;
+  - a lint rule (oxlint `react/jsx-no-literals`) forbids string literals in JSX text in `src/renderer`, and a unit
+    test forbids them in user-facing props (`title`, `aria-label`, `placeholder`, `alt`, `label`);
+  - the E2E test switches English → Russian → pseudo-locale and checks every visible string and menu label;
   - a **pseudo-locale** in development builds (accented, about 40 % longer, bracketed) shows any hard-coded string
     and any clipped label at a glance.
 
@@ -317,6 +335,10 @@ discard it / cancel close*. An invalid draft is never written into the EPUB.
   ```
 - All of them are written with the same temp-and-rename routine, debounced 1 s. Each file carries a schema version so
   later migrations are possible.
+- Reading is forgiving: each field is checked on its own and an invalid one falls back to its default. A file that is
+  not valid JSON is renamed to `*.corrupt-<time>` and kept. A file with a **newer** schema version is used read-only
+  and never overwritten (a downgrade doesn't destroy newer data).
+- Window bounds are restored only if the title bar is still on a display (monitors change between sessions).
 
 ## 7. Editing rules (the specification)
 
@@ -536,3 +558,5 @@ caret is kept by logical position.
 | D15 | Refuse deletions that would empty a link or an element with an `id` | A dead footnote reference or a new anchor marker is a structural change the user didn't ask for (Phase 1, property tests). |
 | D16 | Text typed at the end of a block goes before hidden trailing whitespace; a trailing typed space is held by the visual editor | Otherwise typing at the end of a pretty-printed `<p>\n  text\n</p>` would make the newline a visible space (Phase 1, corpus test). |
 | D17 | UI localization through typed catalogs in `src/shared/i18n` and a small own formatter; the core returns codes, not text | A language becomes one data file; the type check catches missing keys; placeholders and plurals (`Intl.PluralRules`) are all that is needed, so a library would add little. The core stays independent of any UI language. |
+| D18 | oxlint instead of ESLint | typescript-eslint requires TypeScript < 6.1 through its JS API; the project uses TypeScript 7 (native, no JS API). oxlint parses TSX itself and has `react/jsx-no-literals`. User-facing props are checked by a unit test instead of lint options (Phase 2). |
+| D19 | Sandboxed renderer; preload built as CommonJS | `sandbox: true` + `contextIsolation`; Electron loads a sandboxed preload only as CommonJS, and the package is `"type": "module"`, hence `index.cjs` (Phase 2). |

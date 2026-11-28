@@ -1,3 +1,4 @@
+import type { CoreCode, CoreParams } from '../messages.js';
 import type { Range } from '../types.js';
 import type { XDocument, XElement, XNode, XText } from '../xhtml/tree.js';
 
@@ -62,7 +63,8 @@ export interface Block {
   id?: string;
   classes: string[];
   editable: boolean;
-  readOnlyReason?: string;
+  /** Why the block is read-only: a core message code with params (§4.1). */
+  readOnly?: { code: CoreCode; params: CoreParams };
   /** The whole block in the source. */
   range: Range;
   /** The content between the tags (for a fragment, the same as `range`). */

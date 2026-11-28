@@ -15,7 +15,6 @@ import {
   type EditContext,
   type EditResult,
 } from '../../src/core/index.js';
-import { ctxBody } from '../helpers.js';
 
 export const BODY = `  <div class="textBody">
     <div class="letterHeadingsBlock">

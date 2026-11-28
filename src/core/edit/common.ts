@@ -5,6 +5,13 @@ import type { Block, Projection, ProjectionOptions, Unit } from '../projection/t
 import { displayOffsetAt, makePosition, resolvePosition, type LogicalPosition } from '../position/position.js';
 import { parseXml } from '../xhtml/parse.js';
 import { isAllXmlWhitespace, isXmlWhitespace, type XElement, type XNode } from '../xhtml/tree.js';
+import { coreMessage, type CoreCode, type CoreParams } from '../messages.js';
+
+/** A refusal or read-only reason: a stable code with params (ARCHITECTURE §4.1). */
+export interface Reason {
+  code: CoreCode;
+  params: CoreParams;
+}
 
 export interface EditContext {
   href: string;
@@ -29,11 +36,12 @@ export type EditResult =
   /** Nothing changes; the editor should select this range (an atomic marker before deleting it, §7.2). */
   | { kind: 'select'; selection: Selection }
   /** The operation needs the user's confirmation; repeat it with `confirmed: true`. */
-  | { kind: 'confirm'; message: string; dropped: { name: string; value: string }[] }
-  | { kind: 'refuse'; reason: string };
+  | { kind: 'confirm'; code: CoreCode; params: CoreParams; message: string; dropped: { name: string; value: string }[] }
+  /** `reason` is the English text, for logs and tests; the UI shows the catalog entry `core.<code>`. */
+  | { kind: 'refuse'; code: CoreCode; params: CoreParams; reason: string };
 
-export function refuse(reason: string): EditResult {
-  return { kind: 'refuse', reason };
+export function refuse(code: CoreCode, params: CoreParams = {}): EditResult {
+  return { kind: 'refuse', code, params, reason: coreMessage(code, params) };
 }
 
 export interface BlockRange {
@@ -46,8 +54,8 @@ export interface BlockRange {
 export function resolveSelection(ctx: EditContext, sel: Selection): BlockRange | EditResult {
   const a = resolvePosition(ctx.projection, sel.anchor);
   const h = resolvePosition(ctx.projection, sel.head);
-  if (!a || !h) return refuse('no paragraph here');
-  if (a.block !== h.block) return refuse('cross-paragraph edit — use merge or the source editor');
+  if (!a || !h) return refuse('edit/no-block');
+  if (a.block !== h.block) return refuse('edit/cross-block');
   return { block: a.block, from: Math.min(a.offset, h.offset), to: Math.max(a.offset, h.offset) };
 }
 
@@ -56,7 +64,9 @@ export function isResult(x: BlockRange | EditResult): x is EditResult {
 }
 
 export function requireEditable(block: Block): EditResult | null {
-  return block.editable ? null : refuse(block.readOnlyReason ?? 'read-only — edit in source');
+  if (block.editable) return null;
+  const r = block.readOnly ?? { code: 'readonly/generic', params: {} };
+  return refuse(r.code, r.params);
 }
 
 const ITALIC = new Set(['i', 'em']);
@@ -110,7 +120,7 @@ export function isCleanupRemovable(el: XElement): boolean {
  * `keepAt` (where text will be inserted) are never cleaned up. Returns a refusal when the deletion would
  * empty a link or an element with an id.
  */
-export function deletionRanges(block: Block, units: readonly Unit[], source: string, keepAt?: number): Range[] | { refusal: string } {
+export function deletionRanges(block: Block, units: readonly Unit[], source: string, keepAt?: number): Range[] | { refusal: Reason } {
   const ranges: Range[] = [];
   for (const u of units) {
     ranges.push({ from: u.from, to: u.to });
@@ -170,7 +180,7 @@ export function deletionRanges(block: Block, units: readonly Unit[], source: str
   for (const n of block.nodes) visit(n);
   if (emptied.length > 0) {
     const el = emptied[0]!;
-    return { refusal: el.local === 'a' ? 'would leave an empty link — edit in source' : `would leave an empty <${el.name} id> — edit in source` };
+    return { refusal: el.local === 'a' ? { code: 'edit/empty-link', params: {} } : { code: 'edit/empty-id-element', params: { element: el.name } } };
   }
   return mergeRanges([...deleted, ...extra]);
 }

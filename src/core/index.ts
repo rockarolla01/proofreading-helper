@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './messages.js';
 export * from './xhtml/tree.js';
 export { parseXml, validate, type ParseResult } from './xhtml/parse.js';
 export { escapeText } from './xhtml/escape.js';

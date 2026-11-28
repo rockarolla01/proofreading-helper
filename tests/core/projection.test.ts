@@ -17,7 +17,7 @@ describe('blocks (§5.1)', () => {
     const [frag, p] = ctx.projection.blocks;
     expect(frag!.kind).toBe('fragment');
     expect(frag!.editable).toBe(false);
-    expect(frag!.readOnlyReason).toMatch(/edit in source/);
+    expect(frag!.readOnly).toEqual({ code: 'readonly/mixed', params: {} });
     expect(frag!.text).toBe('Reinhardt Kleiner ⇒ Rheinhart');
     expect(p!.editable).toBe(true);
   });
@@ -26,7 +26,7 @@ describe('blocks (§5.1)', () => {
     const ctx = ctxOf(fixture('xhtml/Section0009.xhtml'));
     const b0 = ctx.projection.blocks[0]!;
     expect(b0.kind).toBe('fragment');
-    expect(b0.readOnlyReason).toBe('outside a paragraph — edit in source');
+    expect(b0.readOnly).toEqual({ code: 'readonly/outside-paragraph', params: {} });
     expect(ctx.projection.pageAnchors[0]!.label).toBe('17');
   });
 

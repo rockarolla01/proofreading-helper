@@ -89,6 +89,8 @@ describe('well-formedness errors', () => {
   test('undefined named entity is explained and points at the entity', () => {
     const src = '<p>a&nbsp;b</p>';
     const [e] = validate(src);
+    expect(e!.code).toBe('xml/undefined-entity');
+    expect(e!.params).toEqual({ name: 'nbsp' });
     expect(e!.message).toMatch(/Undefined entity &nbsp;/);
     expect(src.slice(e!.from, e!.to)).toBe('&nbsp;');
     expect(e!.column).toBe(5);

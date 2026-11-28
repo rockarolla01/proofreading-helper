@@ -33,7 +33,7 @@ export function toggleFormat(ctx: EditContext, sel: Selection, mark: Mark): Edit
   if (isResult(r)) return r;
   const ro = requireEditable(r.block);
   if (ro) return ro;
-  if (r.from === r.to) return refuse('nothing selected');
+  if (r.from === r.to) return refuse('edit/nothing-selected');
   const res = toggleFormatRange(ctx, r.block, r.from, r.to, mark);
   if (res.kind !== 'change') return res;
   const anchor = positionIn(ctx, r.block, sel.anchor.offset <= sel.head.offset ? r.from : r.to);
@@ -45,7 +45,7 @@ export function toggleFormat(ctx: EditContext, sel: Selection, mark: Mark): Edit
 export function toggleFormatRange(ctx: EditContext, block: Block, a: number, b: number, mark: Mark): EditResult {
   const units = block.units.slice(a, b);
   const chars = units.filter((u) => u.kind === 'char');
-  if (chars.length === 0) return refuse('nothing to format');
+  if (chars.length === 0) return refuse('edit/nothing-to-format');
   const allMarked = chars.every((u) => isMarked(block, u, mark));
   const changes = allMarked ? removeMark(ctx, block, a, b, mark) : addMark(ctx, block, a, b, mark);
   if (!Array.isArray(changes)) return changes;
@@ -59,7 +59,7 @@ function removeMark(ctx: EditContext, block: Block, a: number, b: number, mark: 
   for (const u of block.units.slice(a, b)) {
     if (u.kind !== 'char') continue;
     const els = markElements(block, u, mark);
-    if (els.length > 1) return refuse(`nested ${mark} — edit in source`);
+    if (els.length > 1) return refuse('edit/nested-mark', { mark });
     if (!elements.includes(els[0]!)) elements.push(els[0]!);
   }
   const changes: ChangeSpec[] = [];
@@ -72,7 +72,7 @@ function removeMark(ctx: EditContext, block: Block, a: number, b: number, mark: 
     const rightEmpty = b - 1 >= last;
     const hasId = E.attrs.some((x) => x.name === 'id');
     if (leftEmpty && rightEmpty) {
-      if (hasId) return refuse(`${mark} element has an id — edit in source`);
+      if (hasId) return refuse('edit/mark-has-id', { mark });
       changes.push({ from: E.startTag.from, to: E.startTag.to, insert: '' }, { from: E.endTag!.from, to: E.endTag!.to, insert: '' });
       continue;
     }

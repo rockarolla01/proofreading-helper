@@ -1,3 +1,4 @@
+import type { CoreCode } from '../messages.js';
 import type { Range } from '../types.js';
 import {
   OPS_NS,
@@ -83,8 +84,8 @@ class Builder {
 
   private leaf(el: XElement): void {
     const block = this.newBlock('leaf', el, el.children, el.range, el.content);
-    if (el.local === 'pre') readOnly(block, 'preformatted text — edit in source');
-    else if (containsBlockishDescendant(el)) readOnly(block, 'nested blocks — edit in source');
+    if (el.local === 'pre') readOnly(block, 'readonly/pre');
+    else if (containsBlockishDescendant(el)) readOnly(block, 'readonly/nested-blocks');
     this.finish(block);
   }
 
@@ -92,7 +93,7 @@ class Builder {
     const range = { from: nodes[0]!.range.from, to: nodes[nodes.length - 1]!.range.to };
     const block = this.newBlock('fragment', container, nodes, range, range);
     const hasText = nodes.some((n) => (n.kind === 'text' || n.kind === 'cdata') && !isAllXmlWhitespace(n.value));
-    readOnly(block, hasText ? 'text mixed with blocks — edit in source' : 'outside a paragraph — edit in source');
+    readOnly(block, hasText ? 'readonly/mixed' : 'readonly/outside-paragraph');
     this.finish(block);
   }
 
@@ -122,7 +123,7 @@ class Builder {
     inline.end();
     block.units = inline.units;
     block.text = inline.units.map((u) => u.text).join('');
-    if (inline.hasCData) readOnly(block, 'CDATA section — edit in source');
+    if (inline.hasCData) readOnly(block, 'readonly/cdata');
     this.blocks.push(block);
     block.units.forEach((u, offset) => {
       if (u.kind === 'atom' && u.atom.type === 'page') {
@@ -134,10 +135,10 @@ class Builder {
   }
 }
 
-function readOnly(block: Block, reason: string): void {
+function readOnly(block: Block, code: CoreCode): void {
   if (!block.editable) return;
   block.editable = false;
-  block.readOnlyReason = reason;
+  block.readOnly = { code, params: {} };
 }
 
 function hasVisibleContent(n: XNode): boolean {

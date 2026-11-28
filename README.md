@@ -11,16 +11,40 @@ Requires Node.js (developed with Node 26) and npm.
 npm install
 ```
 
+## Run the app
+
+```sh
+npm run dev           # development: hot reload, View → Developer tools, the pseudo-locale in View → Language
+npm run build         # build into out/
+npm start             # run the built app
+```
+
+The first start shows *No project open*. *New project…* asks for a name, the scanned PDF and the **extracted** EPUB
+folder (the one that contains `META-INF/container.xml`). For the reference book that is
+`..\lovecraft-selected-letters-epub\lovecraft-selected-letters-1\src` with a PDF from `pdf_source\`.
+
+State, logs and (later) backups live in `%APPDATA%\EpubProofreader\`. Nothing is written into the EPUB folder in
+this version: both panes are read-only.
+
+## Checks
+
+```sh
+npm run check         # type check + lint + unit tests (run this before committing)
+npm run lint          # oxlint
+npm run test:e2e      # builds, then drives the real app with Playwright (an off-screen window, about 10 s)
+```
+
 ## Unit tests
 
 ```sh
 npm test              # all unit tests, once
 npm run test:watch    # re-run on every change
-npm run typecheck     # TypeScript type check (no output = OK)
+npm run typecheck     # TypeScript type check: node, renderer and e2e configs (no output = OK)
 ```
 
-The unit tests live in `tests/core/`. Their fixtures in `tests/fixtures/` are chapters copied from the reference book
-plus a trimmed mini EPUB. `npm test` also runs the property tests (400 random edit sequences). For a heavier run, set
+The unit tests live in `tests/core/` (the editing core), `tests/main/` (state files and projects, in temp folders) and
+`tests/shared/` (message catalogs, the menu, no literal UI strings). Their fixtures in `tests/fixtures/` are chapters
+copied from the reference book plus a trimmed mini EPUB. `npm test` also runs the property tests (400 random edit sequences). For a heavier run, set
 `EPW_PROP_RUNS`:
 
 ```powershell

@@ -36,7 +36,7 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
   const ro = requireEditable(block);
   if (ro) return ro;
   const escaped = escapeText(text.replace(/\r\n|[\r\n]/g, ' '));
-  if (escaped.length === 0) return refuse('nothing to insert');
+  if (escaped.length === 0) return refuse('edit/nothing-to-insert');
 
   let at: number;
   let deletions: Range[] = [];
@@ -48,7 +48,7 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
     // Rule 1: at the start of the first selected text run, inside its elements.
     at = firstText ? firstText.from : insertionPoint(block, from);
     const d = deletionRanges(block, selected, ctx.source, at);
-    if (!Array.isArray(d)) return refuse(d.refusal);
+    if (!Array.isArray(d)) return refuse(d.refusal.code, d.refusal.params);
     deletions = d;
   }
   const changes = buildChanges(deletions, at, escaped);
@@ -84,7 +84,7 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
 /** Paste plain text (§7.4). Multi-paragraph text is refused. */
 export function pastePlainText(ctx: EditContext, sel: Selection, text: string): EditResult {
   if (/\n[ \t]*\n/.test(text.replace(/\r\n?/g, '\n').trim())) {
-    return refuse('multi-paragraph paste — use the source editor');
+    return refuse('edit/multi-paragraph-paste');
   }
   return insertText(ctx, sel, text);
 }

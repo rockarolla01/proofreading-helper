@@ -171,10 +171,10 @@ describe('§7.2 deletion', () => {
 
   test('a deletion that would empty a link or an element with an id is refused', () => {
     const link = ctxBody('<p>Bush<a class="footnoteLink" epub:type="noteref" id="b" href="#f">*</a> work</p>');
-    expect(deleteForward(link, caret(link, 0, 'Bush'))).toEqual({ kind: 'refuse', reason: 'would leave an empty link — edit in source' });
+    expect(deleteForward(link, caret(link, 0, 'Bush'))).toMatchObject({ kind: 'refuse', code: 'edit/empty-link' });
     expect(deleteSelection(link, select(link, 0, 'h* w')).kind).toBe('refuse');
     const withId = ctxBody('<p>x<i id="k">1</i>y</p>');
-    expect(deleteForward(withId, caret(withId, 0, 'x'))).toEqual({ kind: 'refuse', reason: 'would leave an empty <i id> — edit in source' });
+    expect(deleteForward(withId, caret(withId, 0, 'x'))).toMatchObject({ kind: 'refuse', code: 'edit/empty-id-element', params: { element: 'i' } });
     // Replacing the link text keeps it non-empty: allowed.
     expect(appliedBody(link, insertText(link, select(link, 0, '*'), '†'))).toBe('<p>Bush<a class="footnoteLink" epub:type="noteref" id="b" href="#f">†</a> work</p>');
   });
@@ -200,8 +200,8 @@ describe('§7.2 deletion', () => {
 
   test('page anchors and id anchors cannot be deleted from the visual editor', () => {
     const ctx = ctxBody('<p>a<a id="page30"></a>b<a id="x"/>c</p>');
-    expect(deleteSelection(ctx, selectRange(ctx, 0, 1, 2))).toEqual({ kind: 'refuse', reason: 'anchor — edit in source' });
-    expect(deleteSelection(ctx, selectRange(ctx, 0, 3, 4))).toEqual({ kind: 'refuse', reason: 'anchor — edit in source' });
+    expect(deleteSelection(ctx, selectRange(ctx, 0, 1, 2))).toMatchObject({ kind: 'refuse', code: 'edit/anchor' });
+    expect(deleteSelection(ctx, selectRange(ctx, 0, 3, 4))).toMatchObject({ kind: 'refuse', code: 'edit/anchor' });
   });
 
   test('a range deletion keeps the markers inside it', () => {
@@ -212,7 +212,7 @@ describe('§7.2 deletion', () => {
   test('a selection spanning several blocks is refused', () => {
     const ctx = ctxBody('<p>ab</p><p>cd</p>');
     const sel = { anchor: caret(ctx, 0, 'a').anchor, head: caret(ctx, 1, 'c').head };
-    expect(deleteSelection(ctx, sel)).toEqual({ kind: 'refuse', reason: 'cross-paragraph edit — use merge or the source editor' });
+    expect(deleteSelection(ctx, sel)).toMatchObject({ kind: 'refuse', code: 'edit/cross-block' });
     expect(insertText(ctx, sel, 'x').kind).toBe('refuse');
   });
 
@@ -224,7 +224,7 @@ describe('§7.2 deletion', () => {
 
   test('read-only blocks refuse edits', () => {
     const ctx = ctxBody('<pre>x</pre>');
-    expect(deleteBackward(ctx, caret(ctx, 0, 'x'))).toEqual({ kind: 'refuse', reason: 'preformatted text — edit in source' });
+    expect(deleteBackward(ctx, caret(ctx, 0, 'x'))).toMatchObject({ kind: 'refuse', code: 'readonly/pre' });
   });
 });
 
@@ -309,7 +309,7 @@ describe('§7.4 escaping and paste', () => {
 
   test('multi-paragraph paste is refused', () => {
     const ctx = ctxBody('<p>ab</p>');
-    expect(pastePlainText(ctx, caret(ctx, 0, 'a'), 'one\n\ntwo')).toEqual({ kind: 'refuse', reason: 'multi-paragraph paste — use the source editor' });
+    expect(pastePlainText(ctx, caret(ctx, 0, 'a'), 'one\n\ntwo')).toMatchObject({ kind: 'refuse', code: 'edit/multi-paragraph-paste' });
   });
 
   test('characters not allowed in XML are dropped', () => {
@@ -345,6 +345,8 @@ describe('§7.5 merge blocks', () => {
     const ctx = ctxBody('<p class="a">x</p><p class="b" id="k">y</p>');
     expect(mergeBlocks(ctx, 0)).toEqual({
       kind: 'confirm',
+      code: 'confirm/merge-drops',
+      params: { attributes: 'class="b", id="k"' },
       message: 'Merging drops class="b", id="k" from the second paragraph.',
       dropped: [
         { name: 'class', value: 'b' },
@@ -393,7 +395,7 @@ describe('§7.6 split block', () => {
 
   test('Enter at the very start or end creates no empty paragraph', () => {
     const ctx = ctxBody('<p>ab</p>');
-    expect(splitBlock(ctx, caretAtOffset(ctx, 0, 0))).toEqual({ kind: 'refuse', reason: 'empty paragraph — use the source editor' });
+    expect(splitBlock(ctx, caretAtOffset(ctx, 0, 0))).toMatchObject({ kind: 'refuse', code: 'edit/empty-paragraph' });
     expect(splitBlock(ctx, caretAtOffset(ctx, 0, 2)).kind).toBe('refuse');
   });
 

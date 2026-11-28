@@ -88,14 +88,15 @@ added or made precise are in ARCHITECTURE §5 and §7 (D14–D16).
 
 ### Phase 2 — Shell, projects, EPUB navigation
 
-- [ ] electron-vite project structure (ARCHITECTURE §4), strict TS, ESLint, typed IPC in `src/shared/ipc.ts`.
-- [ ] Main window with three vertical panes and two splitters. Window bounds and splitter sizes persisted.
-- [ ] New project (choose PDF + EPUB folder, name). Open a recent project. Reopen the last project on start.
-- [ ] Project store (`app-state.json`, `projects/<id>.json`) with atomic writes and a schema version.
-- [ ] Document list in spine order (title + file name), next/previous document.
-- [ ] Middle pane shows the projection **read-only** (rendering only). Bottom pane shows the source **read-only**.
-- [ ] Logging to `%APPDATA%\EpubProofreader\logs\`.
-- [ ] UI localization infrastructure (ARCHITECTURE §4.1):
+- [x] electron-vite project structure (ARCHITECTURE §4), strict TS, a linter (oxlint instead of ESLint, D18), typed
+      IPC in `src/shared/ipc.ts`.
+- [x] Main window with three vertical panes and two splitters. Window bounds and splitter sizes persisted.
+- [x] New project (choose PDF + EPUB folder, name). Open a recent project. Reopen the last project on start.
+- [x] Project store (`app-state.json`, `projects/<id>.json`) with atomic writes and a schema version.
+- [x] Document list in spine order (title + file name), next/previous document.
+- [x] Middle pane shows the projection **read-only** (rendering only). Bottom pane shows the source **read-only**.
+- [x] Logging to `%APPDATA%\EpubProofreader\logs\`.
+- [x] UI localization infrastructure (ARCHITECTURE §4.1):
   - `src/shared/i18n/` with typed catalogs `en.ts` and `ru.ts`, the formatter (placeholders, `Intl.PluralRules`), and
     a pseudo-locale for development builds;
   - React context + `t()` in the renderer; the same catalogs in main for the menu, dialogs and window title;
@@ -103,12 +104,17 @@ added or made precise are in ARCHITECTURE §5 and §7 (D14–D16).
   - every Phase 2 string goes through the catalogs;
   - tests: same keys and placeholders in every catalog, plural categories complete; a lint rule against string
     literals in renderer UI code.
-- [ ] Core messages become language-neutral: refusals get a stable `code` + `params` (the English text stays for logs
+- [x] Core messages become language-neutral: refusals get a stable `code` + `params` (the English text stays for logs
       and tests); the Phase 1 tests assert codes. Diagnostics already have codes; add their `params`.
 
 **Exit criteria**: open the reference book, browse every spine document in both panes, restart → the same document and
 layout come back. Switching the UI language between English and Russian changes every visible string at once, with no
 restart; the pseudo-locale shows no untranslated text.
+
+**Result**: met. All 198 spine documents of the reference book open in both panes (about 20 ms each). An E2E smoke
+test (`npm run test:e2e`) checks the exit criteria on the mini EPUB: browsing, restart with the same document and pane
+sizes, English → Russian with no English left in the window or the menu, and no untranslated text in the
+pseudo-locale. ESLint was replaced by oxlint, because typescript-eslint cannot run with TypeScript 7 (D18).
 
 ### Phase 3 — Source editor and save pipeline
 
