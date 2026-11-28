@@ -15,3 +15,4 @@ export { deleteBackward, deleteForward, deleteSelection, type Granularity } from
 export { toggleFormat, isMarked } from './edit/format.js';
 export { splitBlock, mergeBlocks } from './edit/split-merge.js';
 export { openDocument, type OpenDocument } from './document.js';
+export * from './pagemap/pagemap.js';

@@ -439,6 +439,30 @@ function registerIpc(): void {
     allowClose();
   });
 
+  handle('openPdf', (_e, projectId) => {
+    if (!isString(projectId)) throw new Error('bad id');
+    return projects.openPdf(projectId);
+  });
+
+  handle('readPdf', (_e, projectId, begin, end) => {
+    if (!isString(projectId) || typeof begin !== 'number' || typeof end !== 'number') throw new Error('bad range');
+    return projects.readPdf(projectId, begin, end);
+  });
+
+  handle('pdfStats', () => projects.pdfStats());
+
+  handle('setPdfView', (_e, projectId, view) => {
+    if (!isString(projectId)) throw new Error('bad id');
+    projects.setPdfView(projectId, view);
+  });
+
+  handle('setPageMap', (_e, projectId, map) => {
+    if (!isString(projectId)) throw new Error('bad id');
+    const stored = projects.setPageMap(projectId, map);
+    if (!stored) throw new Error('no such project open');
+    return stored;
+  });
+
   handle('log', (_e, level, message) => {
     const m = `renderer: ${String(message).slice(0, 4000)}`;
     if (level === 'error') log.error(m);

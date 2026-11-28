@@ -33,6 +33,7 @@ export function VisualView({
   editorRef,
   onNotice,
   onStatus,
+  onCaret,
 }: {
   session: Session;
   doc: SessionDoc;
@@ -41,15 +42,17 @@ export function VisualView({
   editorRef: RefObject<VisualEditor | null>;
   onNotice: (text: string) => void;
   onStatus: (s: VisualStatus) => void;
+  /** The text caret moved, as a source offset (for the PDF page of the caret). */
+  onCaret: (sourceOffset: number) => void;
 }) {
   const i18n = useI18n();
   const box = useRef<VisualRoot>(null);
   const [confirm, setConfirm] = useState<{ message: string; ok: () => void; cancel: () => void } | null>(null);
 
   // The host reads the latest props through a ref, so the editor is created once.
-  const latest = useRef({ session, doc, view, onNotice, onStatus });
+  const latest = useRef({ session, doc, view, onNotice, onStatus, onCaret });
   useLayoutEffect(() => {
-    latest.current = { session, doc, view, onNotice, onStatus };
+    latest.current = { session, doc, view, onNotice, onStatus, onCaret };
   });
 
   useLayoutEffect(() => {
@@ -82,6 +85,7 @@ export function VisualView({
           spec.effects = [setCurrentBlock.of(block.range), EditorView.scrollIntoView(sourceOffset, { y: 'center' })];
         }
         s.dispatch(d.href, spec);
+        latest.current.onCaret(sourceOffset);
       },
       status: (st) => latest.current.onStatus(st),
     };

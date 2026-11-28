@@ -3,6 +3,7 @@
  * on Latin layouts (AZERTY's Ctrl+Z still means "z"), otherwise the physical key (Russian Ctrl+Z gives
  * `e.key === "я"`, `e.code === "KeyZ"`). No DOM types, so it is unit-tested.
  */
+import type { PdfAction } from '../../shared/pdf.js';
 
 export interface KeyLike {
   key: string;
@@ -11,6 +12,8 @@ export interface KeyLike {
   shiftKey: boolean;
   altKey: boolean;
   metaKey: boolean;
+  /** AltGr held (Windows reports it as Ctrl+Alt): the key types a character, it is not a shortcut. */
+  altGraph?: boolean;
 }
 
 export type Shortcut =
@@ -67,5 +70,42 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
   if (e.code === 'Equal' || e.code === 'NumpadAdd' || k === '=' || k === '+') return 'scaleUp';
   if (e.code === 'Minus' || e.code === 'NumpadSubtract' || k === '-') return 'scaleDown';
   if (e.code === 'Digit0' || e.code === 'Numpad0') return 'scaleReset';
+  return null;
+}
+
+/**
+ * PDF keys (ARCHITECTURE §9, PLAN keyboard map). They work while the focus stays in an editor, so they are
+ * matched before the editors see them. Physical keys for the brackets and digits, so every layout works.
+ */
+export function matchPdfKey(e: KeyLike): PdfAction | null {
+  if (e.metaKey || e.altGraph) return null;
+  if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+    switch (e.code) {
+      case 'ArrowUp':
+        return 'stepUp';
+      case 'ArrowDown':
+        return 'stepDown';
+      case 'PageUp':
+        return 'previousPage';
+      case 'PageDown':
+        return 'nextPage';
+      case 'Home':
+        return 'firstPage';
+      case 'End':
+        return 'lastPage';
+      case 'BracketLeft':
+        return 'stepSmaller';
+      case 'BracketRight':
+        return 'stepLarger';
+    }
+    return null;
+  }
+  if (e.altKey && e.ctrlKey && !e.shiftKey) {
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') return 'zoomIn';
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract') return 'zoomOut';
+    if (e.code === 'Digit0' || e.code === 'Numpad0') return 'fitWidth';
+    return null;
+  }
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && shortcutKey(e) === 'j') return 'toCaret';
   return null;
 }

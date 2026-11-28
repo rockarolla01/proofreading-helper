@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json && tsc --noEmit -p tests/e2e/tsconfig.json",
     "lint": "oxlint --deny-warnings",
     "check": "npm run typecheck && npm run lint && npm test",
-    "test:e2e": "electron-vite build && vitest run -c vitest.e2e.config.ts"
+    "test:e2e": "electron-vite build && vitest run -c vitest.e2e.config.ts tests/e2e",
+    "bench:pdf": "electron-vite build && vitest run -c vitest.e2e.config.ts tests/bench"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -26,6 +27,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "electron-log": "^5.4.4",
+    "pdfjs-dist": "^6.5.438",
     "saxes": "^6.0.0"
   },
   "devDependencies": {

@@ -1,5 +1,33 @@
 # Changelog
 
+## Phase 5 — PDF viewer (2026-11-28)
+
+The top pane shows the scanned PDF, and it can be driven from the keyboard while you keep typing in the text.
+
+- **Viewer**: pdf.js reads the PDF in 1 MiB ranges through main (opened read-only), so the 590 MB scan is never read
+  whole. Continuous scrolling; only the pages near the screen are drawn, sharp for the display's pixel density; at
+  high zoom only the visible part (a tile). Pages that scroll away free their decoded data; rendered pages are kept
+  within a 400 MB budget.
+- **Toolbar**: page number box (type a page, Enter), previous / next, zoom − / + with the percentage, *Width* and
+  *Page* fit modes, *Caret's page*, *Calibrate*, *Page map*. Ctrl+wheel zooms around the mouse; drag with the left
+  or middle button to pan — the text keeps the focus.
+- **Keys, from either editor**: Alt+↑ / Alt+↓ scroll one step, Alt+[ / Alt+] make the step smaller / larger (set it
+  to about one printed line), Alt+PgUp / Alt+PgDn previous / next page, Alt+Home / Alt+End first / last page,
+  Ctrl+Alt+= / Ctrl+Alt+- zoom, Ctrl+Alt+0 fit width, Ctrl+J the caret's page. They work with any keyboard layout;
+  a new *PDF* menu lists them, with *Go to page…*, *Reading guide* and *Follow the caret*.
+- **Reading guide**: a translucent band one step high at a fixed height of the pane, for keeping your place line by
+  line.
+- **Where you were**: page, position on it and zoom are stored in the project and come back after a restart;
+  resizing the pane keeps the top edge where it was.
+- **Page map**: show the PDF page of a page anchor and press *Calibrate* (the anchor is the last one before the
+  caret); from then on Ctrl+J shows the printed page of the caret, on the right half of a two-page spread. Plates
+  shift the pages after them: calibrate again there. The *Page map* dialog lists the rows and lets you remove one or
+  switch it between single pages and spreads. With *Follow the caret* the PDF moves whenever the caret crosses a page
+  anchor. The reference book needs 6 calibrations in all.
+- **Tests**: 294 unit tests (page map, viewer geometry, memory budget, PDF keys), 32 E2E tests (9 new, with a
+  generated PDF); opt-in benchmark `npm run bench:pdf` (results in `docs/spike-results.md` §7) and an opt-in check of
+  the page map against the scan's OCR layer.
+
 ## Phase 4 — Visual editor (2026-11-28)
 
 The text pane is editable. It edits the XHTML source through minimal changes, so markup it doesn't touch stays byte

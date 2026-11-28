@@ -20,4 +20,6 @@ export const GLYPH = {
   previous: '◀',
   next: '▶',
   remove: '×',
+  zoomIn: '+',
+  zoomOut: '−',
 } as const;

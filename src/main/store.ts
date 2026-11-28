@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_ANCHOR_PATTERN, sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
 import type { LogicalPosition } from '../core/position/position.js';
 import type { PaneSizes, ProjectSummary } from '../shared/ipc.js';
+import { DEFAULT_PDF_VIEW, sanitizePdfView, type PdfView } from '../shared/pdf.js';
 import { DEFAULT_VIEW, sanitizeView, type ViewSettings } from '../shared/view.js';
 import { Debouncer, writeJsonAtomic } from './atomic.js';
 
@@ -38,8 +40,6 @@ export interface AppState {
   view: ViewSettings;
 }
 
-export type Zoom = number | 'fit-width' | 'fit-page';
-
 export interface ProjectFile {
   schemaVersion: number;
   id: string;
@@ -48,8 +48,8 @@ export interface ProjectFile {
   epubRoot: string;
   createdAt: string;
   openedAt: string;
-  pageMap: { anchorPattern: string; segments: { fromLabel: string; pdfIndexOffset: number }[] };
-  pdfView: { pageIndex: number; topFraction: number; leftFraction: number; zoom: Zoom };
+  pageMap: PageMap;
+  pdfView: PdfView;
   epubView: { position: LogicalPosition | null; scrollTopFraction: number };
   bookmarks: unknown[];
 }
@@ -108,8 +108,8 @@ function sanitizeProject(raw: unknown, id: string): ProjectFile {
   p.createdAt = str(raw.createdAt) ? raw.createdAt : now;
   p.openedAt = str(raw.openedAt) ? raw.openedAt : p.createdAt;
   // Fields later phases fill in are kept as they are when present.
-  if (isObject(raw.pageMap) && str(raw.pageMap.anchorPattern) && Array.isArray(raw.pageMap.segments)) p.pageMap = raw.pageMap as ProjectFile['pageMap'];
-  if (isObject(raw.pdfView)) p.pdfView = { ...p.pdfView, ...(raw.pdfView as Partial<ProjectFile['pdfView']>) };
+  p.pageMap = sanitizePageMap(raw.pageMap);
+  p.pdfView = sanitizePdfView(raw.pdfView);
   if (isObject(raw.epubView)) {
     const pos = raw.epubView.position;
     if (isObject(pos) && str(pos.href) && finite(pos.blockIndex) && finite(pos.offset)) {
@@ -130,8 +130,8 @@ export function newProjectFile(input: { id: string; name: string; pdfPath: strin
     epubRoot: input.epubRoot,
     createdAt: now,
     openedAt: now,
-    pageMap: { anchorPattern: '^page(.+)$', segments: [] },
-    pdfView: { pageIndex: 0, topFraction: 0, leftFraction: 0, zoom: 'fit-width' },
+    pageMap: { anchorPattern: DEFAULT_ANCHOR_PATTERN, segments: [] },
+    pdfView: { ...DEFAULT_PDF_VIEW },
     epubView: { position: null, scrollTopFraction: 0 },
     bookmarks: [],
   };

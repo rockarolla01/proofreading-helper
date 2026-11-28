@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Transaction } from '@codemirror/state';
+import { calibrate, openDocument, pdfIndexOf, type PageAnchor, type PageMap } from '../../core/index.js';
+import type { PdfAction } from '../../shared/pdf.js';
 import { stepScale, DEFAULT_VIEW, type ViewSettings } from '../../shared/view.js';
+import { pageAnchorAt } from '../pdf/anchors.js';
+import { isSpread } from '../pdf/layout.js';
+import { PageMapDialog } from '../pdf/PageMapDialog.js';
+import { PdfPane, type PdfController } from '../pdf/PdfPane.js';
 import { setCurrentBlock } from '../source/editor.js';
 import type { VisualEditor, VisualStatus } from '../visual/editor.js';
-import { matchShortcut } from '../visual/keys.js';
+import { matchPdfKey, matchShortcut } from '../visual/keys.js';
 import type { Diagnostic } from '../../core/types.js';
 import type { AppError, DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
 import { saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
@@ -40,6 +46,15 @@ export function Workspace({
   const [notice, setNotice] = useState<{ href: string; text: string; transient?: boolean } | null>(null);
   const [visual, setVisual] = useState<VisualStatus | null>(null);
   const editor = useRef<VisualEditor | null>(null);
+  const pdf = useRef<PdfController | null>(null);
+  const [pageMap, setPageMap] = useState<PageMap>(opened.pageMap);
+  const [pageMapOpen, setPageMapOpen] = useState(false);
+  /** The text caret as a source offset, from whichever pane moved it last (for Ctrl+J, Calibrate, follow). */
+  const caret = useRef<{ href: string; offset: number } | null>(null);
+  /** Follow mode: the page anchor the caret was on last. */
+  const followed = useRef<{ href: string; label: string | null } | null>(null);
+  /** Page anchors of documents read only to find the page of a caret before the first anchor of its chapter. */
+  const anchorCache = useRef(new Map<string, readonly PageAnchor[] | null>());
   const docs = opened.documents;
   const index = docs.findIndex((d) => d.href === href);
 
@@ -68,13 +83,136 @@ export function Workspace({
     return () => clearTimeout(timer);
   }, [notice]);
 
-  // Editing commands from the Edit and Go menus.
+  const notify = (text: string) => setNotice({ href, text, transient: true });
+
+  // ---------------------------------------------------------------- PDF (§9)
+
+  const anchorsOf = async (h: string): Promise<readonly PageAnchor[] | null> => {
+    const open = session.get(h);
+    if (open) return open.lastValid?.context.projection.pageAnchors ?? null;
+    const cache = anchorCache.current;
+    if (cache.has(h)) return cache.get(h)!;
+    const r = await api.readDocument(h);
+    const parsed = r.ok ? openDocument(h, r.value.content) : null;
+    const anchors = parsed?.valid ? parsed.context.projection.pageAnchors : null;
+    cache.set(h, anchors);
+    return anchors;
+  };
+
+  /** The page anchor of the text caret: the last one before it, in this document or an earlier one. */
+  const caretAnchor = () => {
+    const c = caret.current;
+    return pageAnchorAt(docs, href, c?.href === href ? c.offset : 0, anchorsOf);
+  };
+
+  /** Show a printed page in the PDF; `quiet` (follow mode): no message when it can't. */
+  const showLabel = (label: string, quiet = false) => {
+    const target = pdfIndexOf(pageMap, label);
+    const p = pdf.current;
+    const say = (text: string) => {
+      if (!quiet) notify(text);
+    };
+    if (!p || p.pageCount() === 0) return say(i18n.t('pdf.notice.notOpen'));
+    switch (target.kind) {
+      case 'unknown-label':
+        return say(i18n.t('pdf.notice.unknownLabel', { label }));
+      case 'not-calibrated':
+        return say(i18n.t('pdf.notice.notCalibrated', { label }));
+      case 'page':
+        if (target.pdfIndex >= p.pageCount()) return say(i18n.t('pdf.notice.beyond', { label, page: target.pdfIndex + 1, count: p.pageCount() }));
+        p.goTo(target.pdfIndex, target.half);
+    }
+  };
+
+  const toCaret = async () => {
+    const a = await caretAnchor();
+    if (!a) return notify(i18n.t('pdf.notice.noAnchor'));
+    showLabel(a.label);
+  };
+
+  const storePageMap = async (next: PageMap) => {
+    setPageMap(next);
+    try {
+      setPageMap(await api.setPageMap(opened.project.id, next));
+    } catch (e) {
+      logError('store page map', e);
+    }
+  };
+
+  /** "Calibrate here": the PDF page shown now is the printed page of the caret's anchor (§9). */
+  const calibrateHere = async () => {
+    const p = pdf.current;
+    const page = p?.currentPage() ?? -1;
+    if (!p || page < 0) return notify(i18n.t('pdf.notice.notOpen'));
+    const a = await caretAnchor();
+    if (!a) return notify(i18n.t('pdf.notice.noAnchor'));
+    const size = await p.pageSize(page);
+    const perSheet = size && isSpread(size) ? 2 : 1;
+    const next = calibrate(pageMap, a.label, page, perSheet);
+    if (!next) return notify(i18n.t('pdf.notice.unknownLabel', { label: a.label }));
+    if (JSON.stringify(next) === JSON.stringify(pageMap)) return notify(i18n.t('pdf.notice.alreadyCalibrated', { label: a.label, page: page + 1 }));
+    await storePageMap(next);
+    notify(i18n.t(perSheet === 2 ? 'pdf.notice.calibratedSpread' : 'pdf.notice.calibrated', { label: a.label, page: page + 1 }));
+  };
+
+  /** The caret moved in either pane: remember it; in follow mode, show its page when it crosses an anchor. */
+  const onCaret = (offset: number) => {
+    caret.current = { href, offset };
+    if (!view.followCaret) {
+      followed.current = null;
+      return;
+    }
+    void caretAnchor().then((a) => {
+      if (caret.current?.href !== href || caret.current.offset !== offset) return; // moved on meanwhile
+      const label = a?.label ?? null;
+      const prev = followed.current;
+      followed.current = { href, label };
+      if (prev && prev.href === href && prev.label !== label && label !== null) showLabel(label, true);
+    });
+  };
+
+  const pdfAction = (a: PdfAction) => {
+    if (a === 'toCaret') void toCaret();
+    else if (a === 'calibrate') void calibrateHere();
+    else if (a === 'pageMap') setPageMapOpen(true);
+    else pdf.current?.run(a);
+  };
+  // The key and menu listeners are subscribed once and call the latest handler.
+  const pdfActionRef = useRef(pdfAction);
+  useLayoutEffect(() => {
+    pdfActionRef.current = pdfAction;
+  });
+
+  // PDF keys work while the focus stays in an editor (§9). Capture phase, so the editors never see them (in
+  // the source editor Alt+↑ would move a line).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+      const action = matchPdfKey({
+        key: e.key,
+        code: e.code,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+        altGraph: e.getModifierState('AltGraph'),
+      });
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pdfActionRef.current(action);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Editing commands from the Edit and Go menus; PDF commands from the PDF menu.
   useEffect(
     () =>
       api.on('command', (c) => {
         if (c.type === 'undo' || c.type === 'redo' || c.type === 'italic' || c.type === 'bold' || c.type === 'previousParagraph' || c.type === 'nextParagraph') {
           editor.current?.command(c.type);
-        }
+        } else if (c.type === 'pdf') pdfActionRef.current(c.action);
       }),
     [],
   );
@@ -116,6 +254,7 @@ export function Workspace({
 
   /** Caret linking source → text (§8): highlight the paragraph in both panes, scroll the text pane to it. */
   const onSourceCaret = (offset: number) => {
+    onCaret(offset);
     const ed = editor.current;
     if (!ed || !viewRef.current.linkToVisual) return;
     const block = ed.revealSource(offset);
@@ -141,12 +280,14 @@ export function Workspace({
       <DocumentBar documents={docs} index={index} onNavigate={onNavigate} />
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
-          <div className="placeholder">
-            <p>{i18n.t('pane.pdf.notYet')}</p>
-            <p className="path" data-content>
-              {opened.project.pdfPath}
-            </p>
-          </div>
+          <PdfPane
+            projectId={opened.project.id}
+            initialView={opened.pdfView}
+            view={view}
+            controllerRef={pdf}
+            onAction={(a) => pdfAction(a)}
+            onNotice={notify}
+          />
         </section>
         <section className="pane-body visual-pane" aria-label={i18n.t('pane.visual')}>
           {pane((d) => (
@@ -155,8 +296,9 @@ export function Workspace({
               doc={d}
               view={view}
               editorRef={editor}
-              onNotice={(text) => setNotice({ href, text, transient: true })}
+              onNotice={notify}
               onStatus={setVisual}
+              onCaret={(offset) => onCaret(offset)}
             />
           ))}
         </section>
@@ -168,6 +310,7 @@ export function Workspace({
       </PaneLayout>
       <StatusBar href={href} doc={doc} visual={doc ? visual : null} view={view} notice={notice?.href === href ? notice.text : null} />
       {conflict && <ConflictDialog document={documentName(docs, href)} onChoose={resolve} />}
+      {pageMapOpen && <PageMapDialog map={pageMap} onChange={(m) => void storePageMap(m)} onClose={() => setPageMapOpen(false)} />}
     </div>
   );
 }

@@ -1,5 +1,7 @@
+import { DEFAULT_PDF_STEP, MAX_STEP, MIN_STEP } from './pdf.js';
+
 /**
- * Global view settings of the text pane (ARCHITECTURE §6.5, §8). Stored once in `app-state.json`, not per
+ * Global view settings of the text and PDF panes (ARCHITECTURE §6.5, §8, §9). Stored once in `app-state.json`, not per
  * project or bookmark (D9). Main owns them (the View menu shows their state); the renderer asks for changes.
  */
 
@@ -18,6 +20,12 @@ export interface ViewSettings {
   linkToSource: boolean;
   /** Source caret → highlight and scroll to the paragraph in the text pane. */
   linkToVisual: boolean;
+  /** PDF: Alt+↑ / Alt+↓ scroll by this much, in page heights (about one printed line once tuned with Alt+[ / ]). */
+  pdfStep: number;
+  /** PDF: a translucent band at a fixed height of the viewport, one step high. */
+  readingGuide: boolean;
+  /** PDF: when the text caret crosses a page anchor, show that page. */
+  followCaret: boolean;
 }
 
 export const DEFAULT_VIEW: ViewSettings = {
@@ -27,6 +35,9 @@ export const DEFAULT_VIEW: ViewSettings = {
   blockLabels: false,
   linkToSource: true,
   linkToVisual: true,
+  pdfStep: DEFAULT_PDF_STEP,
+  readingGuide: false,
+  followCaret: false,
 };
 
 export const EPUB_SCALES = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2, 2.5, 3] as const;
@@ -37,7 +48,7 @@ export function stepScale(current: number, direction: 1 | -1): number {
   return [...EPUB_SCALES].reverse().find((s) => s < current - 1e-6) ?? EPUB_SCALES[0];
 }
 
-export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual';
+export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual' | 'readingGuide' | 'followCaret';
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -48,7 +59,9 @@ export function sanitizeView(raw: unknown, base: ViewSettings = DEFAULT_VIEW): V
   const s = raw.epubScale;
   if (typeof s === 'number' && Number.isFinite(s)) v.epubScale = Math.min(EPUB_SCALES[EPUB_SCALES.length - 1]!, Math.max(EPUB_SCALES[0], s));
   if (raw.layout === 'multi' || raw.layout === 'single') v.layout = raw.layout;
-  for (const k of ['showInvisibles', 'blockLabels', 'linkToSource', 'linkToVisual'] as const) {
+  const step = raw.pdfStep;
+  if (typeof step === 'number' && Number.isFinite(step)) v.pdfStep = Math.min(MAX_STEP, Math.max(MIN_STEP, step));
+  for (const k of ['showInvisibles', 'blockLabels', 'linkToSource', 'linkToVisual', 'readingGuide', 'followCaret'] as const) {
     if (typeof raw[k] === 'boolean') v[k] = raw[k];
   }
   return v;

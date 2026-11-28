@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { applyChanges, makePosition, type EditContext, type Selection } from '../../src/core/index.js';
 import { plan, type Intent, type Pending } from '../../src/renderer/visual/intent.js';
-import { matchShortcut, shortcutKey } from '../../src/renderer/visual/keys.js';
+import { matchPdfKey, matchShortcut, shortcutKey } from '../../src/renderer/visual/keys.js';
 import { caret, ctxBody, ctxOf, select, unwrap } from '../helpers.js';
 
 interface Typist {
@@ -234,6 +234,46 @@ describe('shortcuts are layout-independent (§3.3, D12)', () => {
     expect(matchShortcut(key('z', 'KeyZ', { ctrlKey: false }))).toBeNull();
     expect(matchShortcut(key('z', 'KeyZ', { altKey: true }))).toBeNull();
     expect(matchShortcut(key('x', 'KeyX'))).toBeNull();
+  });
+});
+
+describe('PDF keys work from the editors, with any layout (§9)', () => {
+  const k = (key: string, code: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; altGraph: boolean }> = {}) => ({
+    key,
+    code,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: true,
+    metaKey: false,
+    ...mods,
+  });
+
+  test('Alt keys scroll, page and adjust the step', () => {
+    expect(matchPdfKey(k('ArrowUp', 'ArrowUp'))).toBe('stepUp');
+    expect(matchPdfKey(k('ArrowDown', 'ArrowDown'))).toBe('stepDown');
+    expect(matchPdfKey(k('PageUp', 'PageUp'))).toBe('previousPage');
+    expect(matchPdfKey(k('PageDown', 'PageDown'))).toBe('nextPage');
+    expect(matchPdfKey(k('Home', 'Home'))).toBe('firstPage');
+    expect(matchPdfKey(k('End', 'End'))).toBe('lastPage');
+    // Russian layout: the bracket keys type х and ъ.
+    expect(matchPdfKey(k('х', 'BracketLeft'))).toBe('stepSmaller');
+    expect(matchPdfKey(k('ъ', 'BracketRight'))).toBe('stepLarger');
+    expect(matchPdfKey(k('ArrowUp', 'ArrowUp', { shiftKey: true }))).toBeNull();
+    expect(matchPdfKey(k('ArrowUp', 'ArrowUp', { altKey: false }))).toBeNull();
+  });
+
+  test('Ctrl+Alt zoom keys; not with AltGr, which types a character', () => {
+    expect(matchPdfKey(k('=', 'Equal', { ctrlKey: true }))).toBe('zoomIn');
+    expect(matchPdfKey(k('-', 'Minus', { ctrlKey: true }))).toBe('zoomOut');
+    expect(matchPdfKey(k('0', 'Digit0', { ctrlKey: true }))).toBe('fitWidth');
+    expect(matchPdfKey(k('}', 'Digit0', { ctrlKey: true, altGraph: true }))).toBeNull();
+  });
+
+  test('Ctrl+J, also on the Russian layout; editor shortcuts are not PDF keys', () => {
+    expect(matchPdfKey(k('j', 'KeyJ', { ctrlKey: true, altKey: false }))).toBe('toCaret');
+    expect(matchPdfKey(k('о', 'KeyJ', { ctrlKey: true, altKey: false }))).toBe('toCaret');
+    expect(matchPdfKey(k('z', 'KeyZ', { ctrlKey: true, altKey: false }))).toBeNull();
+    expect(matchShortcut(k('j', 'KeyJ', { ctrlKey: true, altKey: false }))).toBeNull();
   });
 });
 
