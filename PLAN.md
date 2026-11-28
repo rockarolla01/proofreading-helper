@@ -22,7 +22,9 @@ intended to change.
   - caret linking between the visual and source editors;
   - explicit paragraph split/merge (fixes typical OCR paragraph breaks);
   - **page-anchor → PDF page jump** using the book's existing `<a id="pageN">` markers, with a calibrated page map;
-  - external-change check before saving.
+  - external-change check before saving;
+  - **UI localization**: English and Russian from the start. Further languages are one catalog file each
+    (ARCHITECTURE §4.1).
 - **Simplified**:
   - bookmarks are two positions plus a title and note (no zoom, scale or mode);
   - splitter sizes stored once, globally;
@@ -93,9 +95,20 @@ added or made precise are in ARCHITECTURE §5 and §7 (D14–D16).
 - [ ] Document list in spine order (title + file name), next/previous document.
 - [ ] Middle pane shows the projection **read-only** (rendering only). Bottom pane shows the source **read-only**.
 - [ ] Logging to `%APPDATA%\EpubProofreader\logs\`.
+- [ ] UI localization infrastructure (ARCHITECTURE §4.1):
+  - `src/shared/i18n/` with typed catalogs `en.ts` and `ru.ts`, the formatter (placeholders, `Intl.PluralRules`), and
+    a pseudo-locale for development builds;
+  - React context + `t()` in the renderer; the same catalogs in main for the menu, dialogs and window title;
+  - `uiLanguage` setting (`system` / a locale) in `app-state.json`, with a language menu; switching needs no restart;
+  - every Phase 2 string goes through the catalogs;
+  - tests: same keys and placeholders in every catalog, plural categories complete; a lint rule against string
+    literals in renderer UI code.
+- [ ] Core messages become language-neutral: refusals get a stable `code` + `params` (the English text stays for logs
+      and tests); the Phase 1 tests assert codes. Diagnostics already have codes; add their `params`.
 
 **Exit criteria**: open the reference book, browse every spine document in both panes, restart → the same document and
-layout come back.
+layout come back. Switching the UI language between English and Russian changes every visible string at once, with no
+restart; the pseudo-locale shows no untranslated text.
 
 ### Phase 3 — Source editor and save pipeline
 
@@ -132,7 +145,6 @@ EPUB folder shows only the intended changes.
 
 ### Phase 5 — PDF viewer
 - [ ] pdf.js through the IPC range transport (Phase 0), worker enabled, `page.cleanup()` for pages left behind, canvas pool.
-- [ ] pdf.js through the protocol decided in Phase 0, worker enabled.
 - [ ] Continuous scroll, visible-only rendering, high-zoom tiles, LRU memory budget (§9).
 - [ ] Zoom in/out, fit page, fit width, zoom display, Ctrl+wheel around the cursor, drag pan, go to page.
 - [ ] View state `(pageIndex, topFraction, leftFraction, zoom)`; resizing the pane keeps the top edge anchored.
@@ -156,7 +168,9 @@ across the whole reference book, including after the illustration plates.
 
 ### Phase 7 — Polish and verification
 
-- [ ] Keyboard map review (below). Status bar polish, error messages for every refusal.
+- [ ] Keyboard map review (below). Status bar polish, error messages for every refusal (in both languages).
+- [ ] Localization pass: review the Russian texts in context, check every pane and dialog in Russian and in the
+      pseudo-locale for clipped or overflowing labels, and check dates and numbers in both locales.
 - [ ] Final E2E: hash every file in the EPUB folder and the PDF before a session. Edit a few documents. Check that
       only those documents changed and the PDF hash is identical.
 - [ ] Manual checklist with the reference book:
@@ -169,7 +183,6 @@ across the whole reference book, including after the illustration plates.
   - illustration pages;
   - merge of a paragraph split at a page anchor;
 - [ ] Packaging: per-user NSIS installer (+ portable `.exe` as an extra), app icon, version shown in About.
-- [ ] Packaging: portable `.exe` (+ optional NSIS installer), app icon, version shown in About.
 - [ ] Short `README.md`: installing, creating a project, the keyboard map, where backups and recovery data live.
 
 **Exit criteria**: the reference book can be proofread end to end in daily use.
@@ -206,6 +219,8 @@ across the whole reference book, including after the illustration plates.
 
 - Keep the app runnable after every phase. Commit per completed checklist item or a coherent group of items.
 - No document-manipulation logic in UI code. It belongs in `src/core/` with tests.
+- No user-visible string literals in UI code. A new string goes into `en.ts` **and** every other shipped catalog in the
+  same commit (the type check enforces it). The core returns codes, never UI text (ARCHITECTURE §4.1).
 - A behaviour not covered by ARCHITECTURE §7 is **refused** until a rule is written down and tested.
 - Any deviation from `ARCHITECTURE.md` updates that document (and its decision log) in the same commit.
 - Don't add features from the draft's out-of-scope list.
