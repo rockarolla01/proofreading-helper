@@ -160,7 +160,8 @@ No code, IPC or architecture change is needed. The first languages are **English
 - **The core stays language-neutral.** Refusals and diagnostics carry a stable `code` (e.g. `edit/empty-link`,
   `lint/empty-inline`) and `params`, plus an English `message` for logs and tests. The UI shows the catalog entry for
   `core.<code>`. For an unknown code, such as a saxes error text we don't map, it shows the English message with its
-  line/column. (Phase 1 refusals currently return only English text; adding codes is the first Phase 2 item.)
+  line/column. All codes and their English templates are listed in `src/core/messages.ts` (`CORE_MESSAGES`); a test
+  checks that every catalog has an entry for each of them.
 - **Language setting**: `uiLanguage: 'system' | <locale>` in `app-state.json`. `'system'` picks the best available
   catalog from the OS preferred languages, otherwise English. Changing it takes effect **without a restart**: the
   renderer re-renders through a React context, and main rebuilds the menu and window title.

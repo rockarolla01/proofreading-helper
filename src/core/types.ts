@@ -11,12 +11,17 @@ export interface ChangeSpec {
   insert: string;
 }
 
+import { coreMessage, type CoreCode, type CoreParams } from './messages.js';
+
 export type Severity = 'error' | 'warning' | 'info';
 
 export interface Diagnostic {
   severity: Severity;
   /** Stable machine-readable code, e.g. `xml/not-well-formed`, `lint/empty-inline`. */
-  code: string;
+  code: CoreCode;
+  /** Values for the placeholders of the code's message (ARCHITECTURE §4.1). */
+  params: CoreParams;
+  /** English text, for logs and tests. The UI shows the catalog entry `core.<code>`. */
   message: string;
   from: number;
   to: number;
@@ -57,13 +62,13 @@ export function lineColumn(source: string, offset: number): { line: number; colu
 export function makeDiagnostic(
   source: string,
   severity: Severity,
-  code: string,
-  message: string,
+  code: CoreCode,
+  params: CoreParams,
   from: number,
   to: number,
 ): Diagnostic {
   const { line, column } = lineColumn(source, from);
-  return { severity, code, message, from, to, line, column };
+  return { severity, code, params, message: coreMessage(code, params), from, to, line, column };
 }
 
 /**

@@ -23,8 +23,12 @@ const doc = (body: string): XDocument => {
 describe('lint (§7.8)', () => {
   test('empty and whitespace-only inline formatting elements', () => {
     const d = lintEmptyInline(doc('<p>a<i></i><b> </b><span class="x"/><a id="page3"></a><span id="k"></span><sup>1</sup></p>'));
+    expect(d.map((x) => [x.code, x.params])).toEqual([
+      ['lint/empty-inline', { element: 'i' }],
+      ['lint/whitespace-inline', { element: 'b' }],
+      ['lint/empty-inline', { element: 'span' }],
+    ]);
     expect(d.map((x) => x.message)).toEqual(['Empty <i> element', 'Whitespace-only <b> element', 'Empty <span> element']);
-    expect(d[0]!.code).toBe('lint/empty-inline');
   });
 
   test('the reference chapters have no empty inline elements', () => {
@@ -38,6 +42,10 @@ describe('lint (§7.8)', () => {
     const src = '<p>a&nbsp;b&amp;c&mdash;<!-- &copy; --></p>';
     const d = lintEntities(src);
     expect(d.map((x) => src.slice(x.from, x.to))).toEqual(['&nbsp;', '&mdash;']);
+    expect(d.map((x) => [x.code, x.params])).toEqual([
+      ['lint/undefined-entity', { name: 'nbsp' }],
+      ['lint/undefined-entity', { name: 'mdash' }],
+    ]);
     expect(d[0]!.column).toBe(5);
   });
 
@@ -47,9 +55,9 @@ describe('lint (§7.8)', () => {
       { href: 'a.xhtml', source: 'xxxxxxxx', anchors: anchors(['vii', 'viii', '1', '2']) },
       { href: 'b.xhtml', source: 'xxxxxxxx', anchors: anchors(['4', '3', '4', 'ix']) },
     ]);
-    expect(d.map((x) => [x.href, x.code, x.message])).toEqual([
-      ['b.xhtml', 'lint/page-order', 'Page 3 comes after page 4'],
-      ['b.xhtml', 'lint/page-duplicate', 'Page 4 already has an anchor (in b.xhtml)'],
+    expect(d.map((x) => [x.href, x.code, x.params, x.message])).toEqual([
+      ['b.xhtml', 'lint/page-order', { label: '3', previous: '4' }, 'Page 3 comes after page 4'],
+      ['b.xhtml', 'lint/page-duplicate', { label: '4', otherHref: 'b.xhtml' }, 'Page 4 already has an anchor (in b.xhtml)'],
     ]);
   });
 

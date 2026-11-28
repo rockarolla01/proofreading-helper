@@ -36,23 +36,23 @@ export function validate(source: string, limit = 20): Diagnostic[] {
     const message = e.message.replace(/^\d+:\d+:\s*/, '').replace(/\.$/, '');
     let to = Math.min(parser.position, source.length);
     let from = Math.max(0, to - 1);
-    let text = message;
     if (/undefined entity/.test(message)) {
       const amp = source.lastIndexOf('&', from);
       if (amp >= 0) {
         from = amp;
         to = source.indexOf(';', amp) + 1 || to;
         const name = source.slice(amp + 1, to - 1);
-        text = `Undefined entity &${name}; — XHTML without a DTD only knows &amp; &lt; &gt; &quot; &apos;; use a character reference such as &#160;`;
+        errors.push(makeDiagnostic(source, 'error', 'xml/undefined-entity', { name }, from, Math.max(to, from)));
+        return;
       }
     }
-    errors.push(makeDiagnostic(source, 'error', 'xml/not-well-formed', capitalize(text), from, Math.max(to, from)));
+    errors.push(makeDiagnostic(source, 'error', 'xml/not-well-formed', { detail: capitalize(message) }, from, Math.max(to, from)));
   });
   try {
     parser.write(source).close();
   } catch (e) {
     // saxes throws only when no error handler is set; keep a fallback anyway.
-    errors.push(makeDiagnostic(source, 'error', 'xml/not-well-formed', String(e), 0, 0));
+    errors.push(makeDiagnostic(source, 'error', 'xml/not-well-formed', { detail: String(e) }, 0, 0));
   }
   return errors;
 }

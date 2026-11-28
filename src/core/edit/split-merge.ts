@@ -1,3 +1,4 @@
+import { coreMessage } from '../messages.js';
 import { diffToChange, type ChangeSpec } from '../types.js';
 import type { Block } from '../projection/types.js';
 import { isXmlWhitespace, type XText } from '../xhtml/tree.js';
@@ -27,13 +28,13 @@ const UNSPLITTABLE = new Set(['td', 'th', 'caption', 'figcaption']);
 export function splitBlock(ctx: EditContext, sel: Selection): EditResult {
   const r = resolveSelection(ctx, sel);
   if (isResult(r)) return r;
-  if (r.from !== r.to) return refuse('selection — collapse it before splitting');
+  if (r.from !== r.to) return refuse('edit/split-selection');
   const { block } = r;
   const ro = requireEditable(block);
   if (ro) return ro;
-  if (UNSPLITTABLE.has(block.tag)) return refuse(`can't split <${block.tag}> — use the source editor`);
+  if (UNSPLITTABLE.has(block.tag)) return refuse('edit/unsplittable', { tag: block.tag });
   let offset = r.from;
-  if (offset === 0 || offset === block.units.length) return refuse('empty paragraph — use the source editor');
+  if (offset === 0 || offset === block.units.length) return refuse('edit/empty-paragraph');
 
   // A space at the split point is dropped (it would be a hidden leading/trailing space).
   let cur = ctx;
@@ -43,12 +44,12 @@ export function splitBlock(ctx: EditContext, sel: Selection): EditResult {
   const space = left.kind === 'space' ? left : right.kind === 'space' ? right : null;
   if (space) {
     const ranges = deletionRanges(b, [space], cur.source);
-    if (!Array.isArray(ranges)) return refuse(ranges.refusal);
+    if (!Array.isArray(ranges)) return refuse(ranges.refusal.code, ranges.refusal.params);
     const changes = buildChanges(ranges);
     cur = contextAfter(cur, apply(cur, changes));
     b = cur.projection.blocks[block.index]!;
     if (space === left) offset--;
-    if (offset === 0 || offset === b.units.length) return refuse('empty paragraph — use the source editor');
+    if (offset === 0 || offset === b.units.length) return refuse('edit/empty-paragraph');
   }
 
   const src = cur.source;
@@ -81,24 +82,25 @@ function leadingWhitespace(src: string, from: number): string {
 export function mergeBlocks(ctx: EditContext, index: number, confirmed = false): EditResult {
   const N = ctx.projection.blocks[index];
   const M = ctx.projection.blocks[index + 1];
-  if (!N || !M) return refuse('no paragraph to merge with');
+  if (!N || !M) return refuse('edit/no-merge-target');
   const ro = requireEditable(N) ?? requireEditable(M);
   if (ro) return ro;
   const a = N.element;
   const b = M.element;
   if (N.kind !== 'leaf' || M.kind !== 'leaf' || a.parent !== b.parent || a.name !== b.name || !a.endTag) {
-    return refuse('different kinds of paragraphs — use the source editor');
+    return refuse('edit/merge-different');
   }
   const siblings = a.parent!.children;
   const between = siblings.slice(siblings.indexOf(a) + 1, siblings.indexOf(b));
   if (!between.every((n) => n.kind === 'text' && n.value.trim() === '' && /^[ \t\r\n]*$/.test(n.value))) {
-    return refuse('paragraphs are not adjacent — use the source editor');
+    return refuse('edit/merge-not-adjacent');
   }
 
   const dropped = b.attrs.filter((x) => a.attrs.find((y) => y.name === x.name)?.value !== x.value).map((x) => ({ name: x.name, value: x.value }));
   if (dropped.length > 0 && !confirmed) {
     const list = dropped.map((d) => `${d.name}="${d.value}"`).join(', ');
-    return { kind: 'confirm', message: `Merging drops ${list} from the second paragraph.`, dropped };
+    const params = { attributes: list };
+    return { kind: 'confirm', code: 'confirm/merge-drops', params, message: coreMessage('confirm/merge-drops', params), dropped };
   }
 
   const needsSpace = N.units.length > 0 && M.units.length > 0 && !hasTrailingWs(N, ctx.source) && !hasLeadingWs(M, ctx.source);

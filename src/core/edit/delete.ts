@@ -27,7 +27,7 @@ export function deleteBackward(ctx: EditContext, sel: Selection, granularity: Gr
   if (ro) return ro;
   if (from !== to) return deleteDisplayRange(ctx, block, from, to);
   if (from === 0) {
-    if (block.index === 0) return refuse('start of document');
+    if (block.index === 0) return refuse('edit/start-of-document');
     return mergeBlocks(ctx, block.index - 1, confirmed);
   }
   const left = block.units[from - 1]!;
@@ -45,7 +45,7 @@ export function deleteForward(ctx: EditContext, sel: Selection, granularity: Gra
   if (ro) return ro;
   if (from !== to) return deleteDisplayRange(ctx, block, from, to);
   if (from === block.units.length) {
-    if (block.index === ctx.projection.blocks.length - 1) return refuse('end of document');
+    if (block.index === ctx.projection.blocks.length - 1) return refuse('edit/end-of-document');
     return mergeBlocks(ctx, block.index, confirmed);
   }
   const right = block.units[from]!;
@@ -60,7 +60,7 @@ export function deleteSelection(ctx: EditContext, sel: Selection): EditResult {
   if (isResult(r)) return r;
   const ro = requireEditable(r.block);
   if (ro) return ro;
-  if (r.from === r.to) return refuse('nothing selected');
+  if (r.from === r.to) return refuse('edit/nothing-selected');
   return deleteDisplayRange(ctx, r.block, r.from, r.to);
 }
 
@@ -78,14 +78,14 @@ export function deleteDisplayRange(ctx: EditContext, block: Block, a: number, b:
   const only = slice.length === 1 ? slice[0] : undefined;
   if (only?.kind === 'atom') {
     const atom = only;
-    if (atom.atom.type === 'page' || atom.atom.type === 'anchor') return refuse('anchor — edit in source');
+    if (atom.atom.type === 'page' || atom.atom.type === 'anchor') return refuse('edit/anchor');
     units = [atom];
   } else {
     units = slice.filter((u) => u.kind !== 'atom');
   }
-  if (units.length === 0) return refuse('nothing to delete — markers are kept');
+  if (units.length === 0) return refuse('edit/nothing-to-delete');
   const ranges = deletionRanges(block, units, ctx.source);
-  if (!Array.isArray(ranges)) return refuse(ranges.refusal);
+  if (!Array.isArray(ranges)) return refuse(ranges.refusal.code, ranges.refusal.params);
   const changes = buildChanges(ranges);
   const applied = apply(ctx, changes);
   const at = mapOffset(changes, units[0]!.from, -1);

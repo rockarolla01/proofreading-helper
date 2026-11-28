@@ -16,7 +16,7 @@ export function openDocument(href: string, source: string, projectionOptions?: P
   const parsed = parseXml(source);
   if (!parsed.ok) {
     // An undefined entity is reported once, by the lint (it lists all of them); keep the parser's other errors.
-    const errors = parsed.errors.filter((e) => !(entities.length > 0 && /^Undefined entity/.test(e.message)));
+    const errors = parsed.errors.filter((e) => !(entities.length > 0 && e.code === 'xml/undefined-entity'));
     return { valid: false, diagnostics: [...errors, ...entities] };
   }
   const context: EditContext = { href, source, projection: project(parsed.doc, projectionOptions) };
