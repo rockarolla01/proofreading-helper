@@ -3,7 +3,8 @@
 Date: 2026-11-27. Machine: the development PC (Windows 11, 10.0.26300). Electron 45.5.0 (Chromium bundled),
 pdf.js (`pdfjs-dist`) 6.5.438, CodeMirror `@codemirror/state` 6.7.6, Node 26.13.1, electron-builder 26.18.0.
 
-Spike code: `spike/` (throwaway, not production code). How to re-run: see [§6](#6-how-to-re-run).
+Spike code: `spike/` (throwaway, not production code). How to re-run: see [§6](#6-how-to-re-run). The production
+viewer was measured again in Phase 5: [§7](#7-phase-5-the-production-viewer-measured-again).
 
 ## Summary
 
@@ -198,3 +199,47 @@ npx electron-builder --win portable               # packaging
 
 Diagnostic flags used for §5: `--no-gpu`, `--no-imagedecoder`, `--no-occlusion`; `tests/stall-probe.sh` samples CPU
 time during a stall.
+
+## 7. Phase 5: the production viewer, measured again
+
+Date: 2026-11-28, same machine and file (590 MB, 210 sheets), Electron 45.5.0, pdf.js 6.5.438, display scale 125 %
+(DPR 1.25), PDF pane 1265 px wide, fit width. The built app, driven like the E2E tests (off-screen, inactive window,
+occlusion tracking off): `EPW_BENCH_PDF=… EPW_BENCH_EPUB=… npm run bench:pdf`. Raw results: `docs/bench/`.
+Times are until the page is **drawn sharp** at the current zoom, measured by polling once per animation frame,
+so they include one or two frames that the Phase 0 numbers didn't.
+
+| Step | Phase 0 spike (DPR 1 / 2) | Phase 5 (DPR 1.25) |
+|---|---|---|
+| Open document | 146–161 ms | 424–496 ms from page reload (includes reloading the app page and opening the project) |
+| First page drawn | 45–56 ms after open | 591–676 ms from page reload |
+| Next page (Alt+PgDn, 5 pages) | 24–85 ms | 66–165 ms |
+| Jump to sheets 53 / 105 / 189 | 64–129 ms | 98–250 ms |
+| Zoom to 300 % of fit width, sharp | 11–16 ms (render only) | 221–240 ms (includes the 150 ms pause before the sharp re-render) |
+| 10 step scrolls (Alt+↓) at 300 % | — | 51 ms |
+| Read from the file | 35 MB for 12 pages | 216 MB after 76 sheets (2.8 MB per sheet, the size of its JPEG); never the whole file |
+
+Most sheets are two-page spreads (§1.1 described page 1, the single-page cover): about 738 × 612 pt, about 4400 × 3600
+device pixels at 300 %, 16 MP, under the 24 MP tile cap; the E2E tests cover tiles (at 800 %).
+
+**Memory over 60 sheets** read one after another (private MB per process type, every 10 sheets):
+
+| Sheets | Renderer (Tab) | GPU | Canvas cache |
+|---|---|---|---|
+| 10 | 730 | 1452 | 184 |
+| 20 | 758 | 1914 | 260 |
+| 30 | 763 | 2198 | 341 |
+| 40 | 801 | 2535 | 396 |
+| 50 | 843 | 1597 | 394 |
+| 60 | 894 | 1800 | 396 |
+
+- The renderer stays flat (Phase 0 with `page.cleanup()`: 709–733 MB at DPR 1). `page.cleanup()` runs for every page
+  that leaves the render window.
+- The GPU process still saw-tooths (1.3–2.5 GB, dropping on garbage collection), as in Phase 0. It is **not** the
+  canvas cache: with a 128 MB budget instead of 400 MB it measured the same (1.33–2.28 GB). Most likely the decoded
+  images pdf.js hands to the canvas (`ImageBitmap`), released only on GC. Harmless on this machine; the budget stays
+  at 400 MB (ARCHITECTURE §9).
+- Pooled canvases are set to zero size on release, so their memory goes back at once.
+
+**Page map** with the same scan (ARCHITECTURE §9, `tests/corpus/pagemap.test.ts`): 6 calibrations (vi, 6, 64, 99,
+200, 303) place all 387 anchors of the book; the 209 whose page number the OCR layer shows unambiguously all land on
+the right sheet and half, after the plates too.

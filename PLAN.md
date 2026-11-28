@@ -172,18 +172,34 @@ book (198 files, 11,916 checks, all byte-identical). How a key becomes an edit i
 §3.3, §7.1, §8 and D23–D25.
 
 ### Phase 5 — PDF viewer
-- [ ] pdf.js through the IPC range transport (Phase 0), worker enabled, `page.cleanup()` for pages left behind, canvas pool.
-- [ ] Continuous scroll, visible-only rendering, high-zoom tiles, LRU memory budget (§9).
-- [ ] Zoom in/out, fit page, fit width, zoom display, Ctrl+wheel around the cursor, drag pan, go to page.
-- [ ] View state `(pageIndex, topFraction, leftFraction, zoom)`; resizing the pane keeps the top edge anchored.
+- [x] pdf.js through the IPC range transport (Phase 0), worker enabled, `page.cleanup()` for pages left behind, canvas pool.
+- [x] Continuous scroll, visible-only rendering, high-zoom tiles, LRU memory budget (§9).
+- [x] Zoom in/out, fit page, fit width, zoom display, Ctrl+wheel around the cursor, drag pan, go to page.
+- [x] View state `(pageIndex, topFraction, leftFraction, zoom)`; resizing the pane keeps the top edge anchored.
       Persisted per project.
-- [ ] Keyboard control while focus stays in the editors: Alt+↑/↓ step scroll, Alt+PgUp/PgDn page, Alt+Home/End, step
+- [x] Keyboard control while focus stays in the editors: Alt+↑/↓ step scroll, Alt+PgUp/PgDn page, Alt+Home/End, step
       adjust Alt+[ / Alt+]. Optional reading guide band.
-- [ ] Page map: segments, **Calibrate here**, Ctrl+J (PDF to the caret's printed page), optional follow mode.
-- [ ] Benchmark with the 590 MB PDF; record the results next to the Phase 0 measurements.
+- [x] Page map: segments, **Calibrate here**, Ctrl+J (PDF to the caret's printed page), optional follow mode.
+- [x] Benchmark with the 590 MB PDF; record the results next to the Phase 0 measurements.
 
 **Exit criteria**: proofreading a chapter needs no mouse for the PDF. After calibration, Ctrl+J lands on the right page
 across the whole reference book, including after the illustration plates.
+
+**Result**: met in the automated checks; the hands-on pass with a real keyboard and the reference scan is still to
+do. The reference scan turned out to be **two-page spreads** (210 sheets, even pages on the left, plates and a few
+pages scanned alone as portrait sheets), so page-map segments carry `pagesPerSheet` and a sheet wider than tall
+counts as a spread (D26). Checked against the scan's OCR layer (`tests/corpus/pagemap.test.ts`): a simulated
+proofreader who presses Ctrl+J at every anchor and calibrates where the PDF is wrong needs **6 calibrations** for the
+whole book, after which all 209 anchors whose page the OCR shows unambiguously land on the right sheet and half,
+after every plate (D29 saves the calibrations right after the pages scanned alone). Benchmark
+(docs/spike-results.md §7): a page change is drawn in 66–165 ms, a jump in 98–250 ms; the renderer stays at
+730–900 MB over 60 sheets; 216 MB of the 564 MB file read for 76 sheets. `npm run test:e2e` has 9 new tests with a
+generated PDF (a colour per page, so the canvas shows which page is drawn): range loading, keys from both editors
+with the focus kept and the source unchanged (Alt+↑ would move a line in CodeMirror), step size, zoom keys, a tile
+under the pixel cap at 800 %, the top edge kept on resize, Go to page with the focus given back, calibration on a
+spread and Ctrl+J across a plate, follow mode, the caret's page from the previous document, and the view and page
+map after a restart with the PDF's hash unchanged. Choices made where the plan was silent are in ARCHITECTURE §9 and
+D26–D29.
 
 ### Phase 6 — Bookmarks and full session restore
 

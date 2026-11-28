@@ -1,7 +1,7 @@
 # EPUB Proofreading Workbench — Architecture
 
-Status: Phases 0–4 done (spike, core library, shell and localization, source editor and save pipeline, visual
-editor). Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
+Status: Phases 0–5 done (spike, core library, shell and localization, source editor and save pipeline, visual
+editor, PDF viewer). Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
 
 This document records the technology choices, the core design, and the exact editing rules. The editing rules are the part
 most likely to be got wrong, so they are specified precisely and every rule has a test (see §10).
@@ -142,15 +142,18 @@ src/
     projection/    blocks, inline runs, display text, offset maps, page anchors
     edit/          edit operations → ChangeSpec[] + new logical caret
     position/      logical positions (doc, block, offset), stable across re-parse
+    pagemap/       page labels (arabic, roman) ↔ PDF pages: segments, calibration (§9)
   main/            Electron main process
     project-store  app-state.json, projects/<id>.json
     epub-fs        reading the EPUB dir; write guard; atomic save; backups; recovery journal
-    pdf-protocol   read-only range-capable file protocol for pdf.js
+    pdf-file       the PDF opened read-only, read in byte ranges for pdf.js's range transport (§9)
     ipc            typed IPC handlers (single shared interface in src/shared/ipc.ts)
   preload/         contextBridge exposing the typed IPC API (contextIsolation on, nodeIntegration off)
   renderer/
     shell/         layout, splitters, toolbars, status bar, dialogs (React)
-    pdf/           PDF viewer (imperative, canvas)
+    pdf/           PDF viewer (imperative, canvas): viewer.ts (pdf.js, rendering, zoom, pan), layout.ts (pure
+                   geometry: view state ↔ scroll, fit, tiles; unit-tested), cache.ts (LRU memory budget),
+                   PdfPane.tsx (toolbar, reading guide), anchors.ts (the page anchor of a caret)
     visual/        visual editor (imperative, beforeinput): editor.ts (events, caret), intent.ts (pure: what an
                    input does — pending marks, held spaces, deletion point; unit- and corpus-tested), dom.ts
                    (DOM points ↔ display offsets), render.ts (blocks; changed blocks only), keys.ts
@@ -368,12 +371,13 @@ reports an external change instead of overwriting it.
 `%APPDATA%\EpubProofreader\`:
 - `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
   id, recent projects, UI language (§4.1), global view settings `view: { epubScale, layout: 'multi' | 'single',
-  showInvisibles, blockLabels, linkToSource, linkToVisual }` (`src/shared/view.ts`). Main owns them (the View menu
+  showInvisibles, blockLabels, linkToSource, linkToVisual, pdfStep, readingGuide, followCaret }`
+  (`src/shared/view.ts`). Main owns them (the View menu
   shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`.
 - `projects\<id>.json`:
   ```ts
   { schemaVersion: 1, id, name, pdfPath, epubRoot,
-    pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number }[] },
+    pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
     pdfView:  { pageIndex, topFraction, leftFraction, zoom: number | 'fit-width' | 'fit-page' },
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],
@@ -549,25 +553,63 @@ caret is kept by logical position.
   transport; then pdf.js requests 1 MiB chunks (`disableAutoFetch: true`, `disableStream: true`), so the 590 MB file is
   never read whole into memory. A custom protocol was rejected in Phase 0: pdf.js only issues range requests for
   `http(s):` URLs and downloads the whole file over any other scheme.
-- **Memory**: call `page.cleanup()` for every page that leaves the render window (without it the renderer grows
-  ~10 MB per page read), and reuse a small pool of canvases instead of creating one per render.
-- **Layout**: continuous vertical scroll. Page placeholders are sized from the first page, corrected as each page's real
-  viewport becomes known.
-- **Rendering**: only pages intersecting the viewport (± 1 page) are rendered, at `zoom × devicePixelRatio`. Canvases
-  above a pixel cap (≈ 24 MP) are rendered as the **visible tile only**. Rendered canvases go into an LRU cache with a
-  memory budget (≈ 400 MB). During zoom the existing canvas is CSS-scaled, and a sharp re-render follows after 150 ms.
-- **View state** = `(pageIndex, topFraction, leftFraction, zoom)`: independent of the pane size. Resizing the pane keeps
-  the **top edge** anchored. Zooming keeps the point under the mouse cursor (wheel) or the viewport center (keyboard).
-- **Panning**: drag with the left mouse button (hand tool) or the middle button. Wheel scrolls; Ctrl+wheel zooms.
-- **Reading guide** (optional): a translucent horizontal band at a fixed height in the viewport. **Step scroll**
-  (Alt+↑/↓) moves the page by a configurable step (in page units). Alt+[ / Alt+] adjust the step, so it can be set to
-  about one printed line.
+- **Freeing**: `page.cleanup()` for every page that leaves the render window (without it the renderer grows ~10 MB per
+  page read); canvases come from a small pool and a released one is set to zero size, so its memory goes back at once.
+  The PDF file is opened with `fs.open(path, 'r')` when the pane asks for it and closed with the project.
+- **Layout**: continuous vertical scroll, pages centred. Page placeholders are sized like the page shown first (the
+  restored one), corrected as each page's real viewport becomes known; a correction never moves the view, because the
+  view state is page-relative. Page sizes are learned lazily: asking pdf.js for all of them up front would read the
+  page objects scattered through the 590 MB file.
+- **Rendering**: only pages intersecting the viewport (± 1 page) are rendered, one at a time, visible pages first, at
+  `zoom × devicePixelRatio`, into a canvas from a small pool, which then replaces the page's old canvas. Canvases
+  above a pixel cap (24 MP) are rendered as the **visible tile only** (plus half a viewport around it), re-rendered
+  when the visible part leaves it. Rendered canvases go into an LRU cache with a memory budget (400 MB); pages on
+  screen are never evicted. During zoom the existing canvases are CSS-scaled (they are positioned in percent of the
+  page), and a sharp re-render follows after 150 ms. pdf.js keeps its own animation-frame scheduling (Phase 0 §5);
+  nothing depends on a render having finished.
+- **Memory** (Phase 5 benchmark, docs/spike-results.md §7): the renderer stays at 730–900 MB over 60 sheets; the
+  GPU process swings between 1.3 and 2.5 GB and drops again on garbage collection, whatever the canvas budget (128 MB
+  and 400 MB measured the same), so the budget stays at 400 MB.
+- **View state** = `(pageIndex, topFraction, leftFraction, zoom)`: independent of the pane size, stored in the
+  project (debounced). `pageIndex` is the page at the top edge, `topFraction` how far down it the edge is. Resizing the
+  pane keeps the **top edge** anchored; a fit zoom is measured again on the page at the top edge. Zooming keeps the
+  point under the mouse cursor (Ctrl+wheel) or the viewport centre (keys, toolbar). In a fit mode the page is
+  centred horizontally (the scan's sheets differ in width by a few percent, so a wider one makes the content scroll).
+  The **current page** (toolbar, Calibrate) is the most visible one.
+- **Panning**: drag with the left or the middle button. A press on the PDF does not take the focus: the editors
+  keep it, so proofreading continues from the keyboard (D28). Wheel scrolls; Ctrl+wheel zooms.
+- **Keys** (D27): handled in the renderer on `window` in the capture phase, so they work whichever editor has the focus
+  and the editors never see them (CodeMirror would move a line on Alt+↑). Matched by the physical key (`e.code`), so
+  every layout works (Alt+[ is Alt+х on the Russian layout); not with AltGr, which Windows reports as Ctrl+Alt and
+  which types characters on many layouts. Alt+↑/↓ step scroll, Alt+PgUp/PgDn previous/next page (back to the
+  current page's top first when it starts above the pane), Alt+Home/End, Alt+[ / Alt+] step size, Ctrl+Alt+= / − / 0
+  zoom in, out, fit width, Ctrl+J the caret's page. The PDF menu shows them (`registerAccelerator: false`, D25).
+  *Go to page…* puts the focus in the toolbar's page box; Enter or Escape gives it back to the editor.
+- **Reading guide** (optional): a translucent band at 30 % of the viewport height, one step high. **Step scroll**
+  (Alt+↑/↓) moves by a step in heights of the current page (default 2.5 %); Alt+[ / Alt+] change it by 10 %, so it can
+  be set to about one printed line, which the guide then shows. Step, guide and follow mode are global view settings.
 - **Page map**: EPUB page labels (from page anchors) ↔ PDF page indices via `pageMap.segments`
-  (`fromLabel`, `pdfIndexOffset`), separately for roman and arabic labels. Plates (the `Pic*.xhtml` illustrations) shift
-  the offset, hence segments. Command **"Calibrate here"**: *the PDF page shown now is the printed page of the nearest
-  preceding anchor in the EPUB* — adds or updates a segment.
-  - **Go to the PDF page of the caret** (Ctrl+J), and an optional **follow mode**: when the EPUB caret crosses a page
-    anchor, the PDF moves to that page.
+  (`fromLabel`, `pdfIndexOffset`, `pagesPerSheet`), separately for roman and arabic labels (`src/core/pagemap`). A
+  segment covers its sequence from `fromLabel` to the next segment's start: `pdfIndex = floor(value / pagesPerSheet)
+  + pdfIndexOffset`. **The reference scan is two-page spreads** (Phase 5): 210 sheets, most of them two printed
+  pages, even pages on the left as in any printed book; plates and a few pages scanned alone are portrait sheets
+  (D26). Labels that are not numbers (`12a`) can't be placed.
+  - **Calibrate here**: *the PDF page shown now is the printed page of the last page anchor before the caret* — adds a
+    segment there, or updates the one that starts there; nothing is added when the map is already right. A sheet
+    wider than tall is a spread (the scan's spreads are cropped 1.02 to 1.37 times as wide as tall). A single page
+    calibrated among spreads (a page scanned alone next to a plate) also starts spreads again with the next page on the
+    next sheet, unless a segment already starts there (D29). The page map dialog lists the segments; a row's sheet
+    layout can be switched (its first page stays put) or the row removed.
+  - **The page of the caret** is the last anchor before it (a caret right after a marker is on that page). Before
+    the first anchor of a document, the last anchor of the nearest earlier document in spine order (a chapter often
+    starts mid-page); earlier documents are read and parsed only then. The caret is the text pane's or the source
+    pane's, whichever moved last.
+  - **Ctrl+J** shows that page from its top; on a spread wider than the pane it scrolls to the page's half. Not
+    calibrated, past the end of the PDF, no anchor: a message in the status bar says so.
+  - **Follow mode**: when the caret crosses a page anchor within a document, the PDF moves to that page (quietly: no
+    messages when it can't).
+  - With the reference book: 6 calibrations place every anchor of the book (387), checked for the 209 whose page
+    number the scan's OCR layer shows unambiguously (`tests/corpus/pagemap.test.ts`, §10).
   - This is not text alignment. It uses anchors that already exist in the markup.
 
 ## 10. Testing strategy
@@ -593,6 +635,14 @@ caret is kept by logical position.
   restart, check the session is restored; check that the PDF and unrelated files have the same hashes before and after.
   The test window is shown **inactive and off-screen, with Chromium's occlusion tracking disabled**: pdf.js draws
   through `requestAnimationFrame`, which Chromium pauses or throttles for hidden or covered windows (Phase 0).
+  The PDF tests use a generated PDF (`tests/e2e/pdf-fixture.ts`) whose pages each have their own colour, with a
+  portrait cover, spreads and a portrait plate, so a test reads from the canvas pixels which page is drawn.
+- **PDF benchmark** (opt-in, `EPW_BENCH_PDF=<pdf> EPW_BENCH_EPUB=<dir> npm run bench:pdf`): the built app with the
+  real scan; open, page changes, jumps, zoom, a 60-sheet soak with memory per process; results in `docs/bench/`.
+- **Page map against the scan** (opt-in, `EPW_CORPUS=<epub dir> EPW_PAGEMAP_PDF=<pdf> npm run test:corpus`): the
+  truth is the scan's OCR layer (page numbers in the running heads, on which half of the sheet); a simulated
+  proofreader presses Ctrl+J at every anchor and calibrates where it is wrong; then every anchor with a known page
+  must land on its sheet and half.
 - **Manual checklist** with the reference book (see `PLAN.md`, Phase 7).
 
 ## 11. Key risks
@@ -636,3 +686,7 @@ caret is kept by logical position.
 | D23 | The text pane re-renders only the blocks whose source text changed; DOM positions come only from registered leaves (text nodes with their first unit index, markers with `data-unit`) | Decorations (the `↵` line break, an empty block's placeholder, the held space) can be added without breaking position mapping; typing in a long chapter re-renders one block (Phase 4). |
 | D24 | The visual editor never writes whitespace that can't be seen; text typed after a deletion goes where the text was (§7.1 rule 2a) | Collapsed spaces made "delete a word, retype it" produce `Dear  dearSir`, found by the first E2E run; it is the most common proofreading edit (Phase 4). |
 | D25 | Editing shortcuts are handled in the renderer; the menu shows them with `registerAccelerator: false`; view settings are owned by main | Shortcuts stay layout-independent (D12) and reach the focused editor; the View menu's check marks and the stored settings can't disagree (Phase 4). |
+| D26 | Page-map segments carry `pagesPerSheet` (1, or 2 for two-page spreads, even pages on the left); a sheet wider than tall is a spread | The reference scan turned out to be spreads (210 sheets for about 390 printed pages), cropped 1.02–1.37 times as wide as tall; `pdfIndex = value + offset` could not place it (Phase 5). |
+| D27 | PDF keys are handled on `window` in the capture phase, by physical key, never with AltGr | They must work while either editor has the focus, and CodeMirror binds Alt+↑/↓; AltGr arrives as Ctrl+Alt and types characters on many layouts (Phase 5). |
+| D28 | Pressing on the PDF (to pan) does not move the focus | The text keeps the focus, so proofreading continues from the keyboard; the PDF is controlled by its keys (Phase 5). |
+| D29 | Calibrating a single page among spreads also starts spreads again at the next page on the next sheet | In the reference scan pages scanned alone (99, 303) sit next to plates and spreads resume right after them; this halves the calibrations there, and a wrong guess is corrected by calibrating again (Phase 5, page-map check). |
