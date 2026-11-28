@@ -297,7 +297,9 @@ button.icon {
   margin-inline: auto;
   padding-block: 16px 48px;
   padding-inline: 24px;
-  font: 17px/1.55 var(--serif);
+  font: calc(17px * var(--epub-scale, 1)) / 1.55 var(--serif);
+  outline: none;
+  caret-color: var(--ink);
 }
 .visual .block {
   margin-block: 0 0.6em;
@@ -338,6 +340,72 @@ button.icon {
 .visual .atom-image {
   color: var(--muted);
   font-weight: 400;
+}
+.visual .atom-selected {
+  background: var(--marker);
+  color: #fff;
+  border-radius: 2px;
+}
+
+/* Current block (§8); its source range is highlighted in the source pane too. */
+.visual .block.current {
+  background: rgba(255, 213, 79, 0.16);
+  box-shadow: -6px 0 0 rgba(255, 213, 79, 0.16), 6px 0 0 rgba(255, 213, 79, 0.16);
+}
+/* A space typed at the very end of a paragraph, held until more text follows (§7.1). */
+.visual .pending-space {
+  border-block-end: 1px dashed var(--muted);
+  user-select: none;
+}
+
+/* Single-line mode: each paragraph on one line, the pane scrolls horizontally (§8). */
+.visual.single {
+  max-inline-size: none;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  box-sizing: border-box;
+}
+.visual.single .block {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.visual.single br {
+  display: none;
+}
+
+/* Show invisibles (§8). */
+.visual.show-invisibles .inv.space {
+  background: rgba(47, 95, 138, 0.22);
+  border-radius: 2px;
+}
+.visual.show-invisibles .inv.zero {
+  box-shadow: inset 2px 0 0 var(--error);
+  padding-inline-start: 2px;
+}
+
+/* Optional block labels (`p.letterSignature1`) in the margin. */
+.visual.show-labels {
+  padding-inline-start: 190px;
+}
+.visual.show-labels .block {
+  position: relative;
+}
+.visual.show-labels .block::before {
+  content: attr(data-label);
+  position: absolute;
+  inset-inline-end: calc(100% + 12px);
+  inline-size: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: end;
+  white-space: nowrap;
+  font: 10.5px/1.9 var(--mono);
+  color: var(--muted);
+  user-select: none;
+  pointer-events: none;
+}
+.merge-dialog {
+  inline-size: min(520px, 90vw);
 }
 .diagnostics {
   font-family: var(--mono);

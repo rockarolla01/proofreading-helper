@@ -12,7 +12,7 @@ import {
   splitBlock,
   toggleFormat,
 } from '../../src/core/index.js';
-import { appliedBody, caret, caretAtOffset, caretText, ctxBody, select, selectRange } from '../helpers.js';
+import { appliedBody, caret, caretAtOffset, caretText, ctxBody, next, select, selectRange } from '../helpers.js';
 
 function type(body: string, needle: string, text: string, bi = 0) {
   const ctx = ctxBody(body);
@@ -109,6 +109,31 @@ describe('§7.1 insertion point at a boundary', () => {
     const ctx = ctxBody('<p><b>bold</b></p>');
     const res = insertText(ctx, caret(ctx, 0, 'bo'), 'X', { marks: { bold: false } });
     expect(appliedBody(ctx, res)).toBe('<p><b>bo</b>X<b>ld</b></p>');
+  });
+
+  test('rule 2a: a deletion reports where it happened; text typed there goes between the two runs', () => {
+    const ctx = ctxBody('<p>Dear ol Sir</p>');
+    const del = deleteBackward(ctx, caret(ctx, 0, 'Dear ol'), 'word');
+    expect(appliedBody(ctx, del)).toBe('<p>Dear  Sir</p>');
+    if (del.kind !== 'change') throw new Error('no change');
+    const after = next(ctx, del);
+    expect(del.insertAt).toBe(after.source.indexOf('  Sir') + 1);
+    const at = { anchor: del.caret, head: del.caret };
+    // Without the hint, rule 2 puts the text after all the whitespace.
+    expect(appliedBody(after, insertText(after, at, 'an'))).toBe('<p>Dear  anSir</p>');
+    expect(appliedBody(after, insertText(after, at, 'an', { at: del.insertAt! }))).toBe('<p>Dear an Sir</p>');
+  });
+
+  test('rule 2a: the start of the run is accepted too (a space typed before a space)', () => {
+    const ctx = ctxBody('<p>Dear Sir</p>');
+    const sel = caret(ctx, 0, 'Dear ');
+    expect(appliedBody(ctx, insertText(ctx, sel, ' old', { at: ctx.source.indexOf(' Sir') }))).toBe('<p>Dear old Sir</p>');
+  });
+
+  test('rule 2a: a hint outside the whitespace left of the caret is ignored', () => {
+    const ctx = ctxBody('<p>Dear Sir</p>');
+    const sel = caret(ctx, 0, 'Dear S');
+    expect(appliedBody(ctx, insertText(ctx, sel, 'x', { at: ctx.source.indexOf(' Sir') }))).toBe('<p>Dear Sxir</p>');
   });
 
   test('typed text is escaped; NBSP becomes &#160;', () => {

@@ -3,8 +3,8 @@ import { xml } from '@codemirror/lang-xml';
 import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from '@codemirror/lint';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view';
+import { Compartment, EditorState, StateEffect, StateField, type Extension, type TransactionSpec } from '@codemirror/state';
+import { Decoration, drawSelection, EditorView, type DecorationSet, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view';
 import type { Diagnostic } from '../../core/types.js';
 import type { MessageKey, Translator } from '../../shared/i18n/index.js';
 
@@ -60,10 +60,31 @@ function renderSpecialChar(code: number, description: string | null, placeholder
   return span;
 }
 
+/** The source range of the visual editor's current block (§8): highlighted, mapped through edits. */
+export const setCurrentBlock = StateEffect.define<{ from: number; to: number } | null>();
+
+const currentBlockMark = Decoration.mark({ class: 'cm-current-block' });
+
+const currentBlockField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setCurrentBlock)) continue;
+      const len = tr.state.doc.length;
+      const r = e.value;
+      deco = r && r.to > r.from ? Decoration.set([currentBlockMark.range(Math.min(r.from, len), Math.min(r.to, len))]) : Decoration.none;
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 const theme = EditorView.theme({
   '&': { height: '100%', fontSize: 'var(--source-font-size, 13px)' },
   '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.45' },
   '.cm-cr': { display: 'none' },
+  '.cm-current-block': { backgroundColor: 'rgba(255, 213, 79, 0.22)' },
 });
 
 export function editorExtensions(t: Translator): Extension[] {
@@ -83,6 +104,7 @@ export function editorExtensions(t: Translator): Extension[] {
     search({ top: true }),
     highlightSelectionMatches(),
     lintGutter(),
+    currentBlockField,
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
     theme,
   ];

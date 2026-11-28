@@ -110,9 +110,14 @@ describe('Phase 2 shell (E2E)', () => {
       expect(await title(app)).toMatch(/^19\. TO RHEINHART KLEINER — Mini — EPUB Proofreader$/);
 
       // Next/previous document from the menu (Ctrl+PgDn / Ctrl+PgUp).
-      await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items[1]!.submenu!.items[1]!.click());
+      const clickAccelerator = (acc: string) =>
+        app.evaluate(({ Menu }, a) => {
+          const items = Menu.getApplicationMenu()!.items.flatMap((m) => m.submenu?.items ?? []);
+          items.find((i) => i.accelerator === a)!.click();
+        }, acc);
+      await clickAccelerator('CommandOrControl+PageDown');
       await page.waitForFunction(() => document.querySelector('.status-path')?.textContent === 'OEBPS/Text/nav.xhtml');
-      await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items[1]!.submenu!.items[0]!.click());
+      await clickAccelerator('CommandOrControl+PageUp');
       await page.waitForFunction(() => document.querySelector('.status-path')?.textContent === 'OEBPS/Text/Section0019.xhtml');
 
       // Resize the panes from the keyboard (commits like a drag).

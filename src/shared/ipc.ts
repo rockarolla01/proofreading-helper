@@ -3,6 +3,7 @@
  * these calls as `window.epw`; the renderer has no other access to Node or the file system.
  */
 import type { MessageKey } from './i18n/index.js';
+import type { ViewSettings } from './view.js';
 
 /** A failure the UI shows translated: catalog key `error.<code>` with params. */
 export interface AppError {
@@ -101,6 +102,7 @@ export interface LanguageState {
 export interface InitialState {
   language: LanguageState;
   paneSizes: PaneSizes;
+  view: ViewSettings;
   recent: ProjectSummary[];
   /** The last project, reopened on start; an error if it could not be opened. */
   lastProject?: Result<OpenedProject>;
@@ -128,6 +130,8 @@ export interface Api {
   setCurrentDocument(href: string): Promise<void>;
   setPaneSizes(sizes: PaneSizes): Promise<void>;
   setLanguage(setting: string): Promise<LanguageState>;
+  /** Change global view settings (§6.5); main stores them, updates the View menu and sends `viewChanged`. */
+  setViewSettings(patch: Partial<ViewSettings>): Promise<ViewSettings>;
   /** The only write into the EPUB: through the write guard and the save pipeline (§6.1, §6.2). */
   saveDocument(req: SaveRequest): Promise<Result<SaveOutcome>>;
   /** Keep the renderer's version as a copy in the backups folder (the third choice on an external change). */
@@ -147,6 +151,7 @@ export interface Events {
   /** A menu command handled by the renderer. */
   command: MenuCommand;
   languageChanged: LanguageState;
+  viewChanged: ViewSettings;
   /** The project was opened or closed from the menu (`null` = closed). */
   projectChanged: Result<OpenedProject> | null;
   recentChanged: ProjectSummary[];
@@ -161,7 +166,15 @@ export type MenuCommand =
   | { type: 'closeProject' }
   | { type: 'save' }
   | { type: 'nextDocument' }
-  | { type: 'previousDocument' };
+  | { type: 'previousDocument' }
+  // Editing commands of the Edit and Go menus. Their keys are handled in the renderer, layout-independently
+  // (§3.3); the menu only shows them.
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'italic' }
+  | { type: 'bold' }
+  | { type: 'previousParagraph' }
+  | { type: 'nextParagraph' };
 
 /** Exposed by the preload script. */
 export interface Bridge extends Api {
@@ -180,6 +193,7 @@ export const API_METHODS = [
   'setCurrentDocument',
   'setPaneSizes',
   'setLanguage',
+  'setViewSettings',
   'saveDocument',
   'saveDocumentCopy',
   'writeRecovery',
@@ -195,6 +209,6 @@ type Missing = Exclude<keyof Api, (typeof API_METHODS)[number]>;
 const _allListed: Missing extends never ? true : Missing = true;
 void _allListed;
 
-export const EVENT_NAMES = ['command', 'languageChanged', 'projectChanged', 'recentChanged', 'closeRequested'] as const satisfies readonly (keyof Events)[];
+export const EVENT_NAMES = ['command', 'languageChanged', 'viewChanged', 'projectChanged', 'recentChanged', 'closeRequested'] as const satisfies readonly (keyof Events)[];
 
 export const channel = (name: string): string => `epw:${name}`;

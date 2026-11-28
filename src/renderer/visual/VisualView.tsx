@@ -1,42 +1,121 @@
-import { useLayoutEffect, useRef } from 'react';
+import { undo, redo } from '@codemirror/commands';
+import { Transaction, type TransactionSpec } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { OpenDocument } from '../../core/document.js';
+import type { ViewSettings } from '../../shared/view.js';
+import { contentOf, type Session, type SessionDoc } from '../session/session.js';
 import { useI18n } from '../shell/i18n.js';
-import { renderProjection } from './render.js';
+import { setCurrentBlock } from '../source/editor.js';
+import { VisualEditor, type EditKind, type VisualHost, type VisualStatus } from './editor.js';
+
+/** CodeMirror user events: typing and deleting group into one undo step like in any editor; the rest don't. */
+const USER_EVENT: Record<EditKind, string> = {
+  type: 'input.type',
+  delete: 'delete',
+  paste: 'input.paste',
+  format: 'input.format',
+  split: 'input.split',
+  merge: 'delete.merge',
+};
+
+/** The host element; `epwEditor` is read by the E2E tests. */
+export type VisualRoot = HTMLDivElement & { epwEditor?: VisualEditor };
 
 /**
- * The middle pane. React only hosts the container; the content is rendered imperatively (§2).
- * While the source has errors it keeps showing the last valid projection under a banner (§3.2).
+ * The middle pane. React only hosts the container; the editor renders and edits imperatively (§2, §3.3).
+ * While the source has errors it keeps showing the last valid projection, read-only, under a banner (§3.2).
  */
 export function VisualView({
-  href,
-  valid,
-  current,
+  session,
+  doc,
+  view,
+  editorRef,
+  onNotice,
+  onStatus,
 }: {
-  href: string;
-  /** The last valid parse of this document, if there ever was one. */
-  valid: Extract<OpenDocument, { valid: true }> | null;
-  /** The parse of the current text, `null` while a re-parse is pending. */
-  current: OpenDocument | null;
+  session: Session;
+  doc: SessionDoc;
+  view: ViewSettings;
+  /** For menu commands and caret linking from the source pane. */
+  editorRef: RefObject<VisualEditor | null>;
+  onNotice: (text: string) => void;
+  onStatus: (s: VisualStatus) => void;
 }) {
   const i18n = useI18n();
-  const box = useRef<HTMLDivElement>(null);
-  const projection = valid ? valid.context.projection : null;
+  const box = useRef<VisualRoot>(null);
+  const [confirm, setConfirm] = useState<{ message: string; ok: () => void; cancel: () => void } | null>(null);
+
+  // The host reads the latest props through a ref, so the editor is created once.
+  const latest = useRef({ session, doc, view, onNotice, onStatus });
+  useLayoutEffect(() => {
+    latest.current = { session, doc, view, onNotice, onStatus };
+  });
 
   useLayoutEffect(() => {
-    if (box.current && projection) renderProjection(box.current, projection, i18n);
-  }, [projection, i18n]);
+    const host: VisualHost = {
+      parse: () => latest.current.session.parseNow(latest.current.doc.href),
+      apply(changes, content, parsed, sourceCaret, kind) {
+        const { session: s, doc: d } = latest.current;
+        s.dispatch(d.href, { changes, selection: { anchor: sourceCaret }, userEvent: USER_EVENT[kind] });
+        s.adoptParse(d.href, content, parsed);
+      },
+      history(kind) {
+        const { session: s, doc: d } = latest.current;
+        const cur = s.get(d.href);
+        if (!cur) return null;
+        const target = { state: cur.state, dispatch: (tr: Transaction) => s.dispatch(d.href, tr) };
+        if (!(kind === 'undo' ? undo : redo)(target)) return null;
+        return s.get(d.href)!.state.selection.main.head;
+      },
+      notify: (text) => latest.current.onNotice(text),
+      confirm: (message, ok, cancel) => setConfirm({ message, ok, cancel }),
+      caretMoved(_pos, block, sourceOffset) {
+        const { session: s, doc: d, view: v } = latest.current;
+        const spec: TransactionSpec = {
+          effects: [setCurrentBlock.of(block.range)],
+          // Caret linking is not an edit: it stays out of the undo history.
+          annotations: Transaction.addToHistory.of(false),
+        };
+        if (v.linkToSource) {
+          spec.selection = { anchor: sourceOffset };
+          spec.effects = [setCurrentBlock.of(block.range), EditorView.scrollIntoView(sourceOffset, { y: 'center' })];
+        }
+        s.dispatch(d.href, spec);
+      },
+      status: (st) => latest.current.onStatus(st),
+    };
+    const editor = new VisualEditor(box.current!, host, i18n);
+    editorRef.current = editor;
+    box.current!.epwEditor = editor;
+    return () => {
+      editor.dispose();
+      editorRef.current = null;
+    };
+    // Created once; everything else is passed in below.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, []);
+
+  const parsedNow = doc.parsedContent === contentOf(doc) ? doc.parsed : null;
+  const invalid = parsedNow && !parsedNow.valid ? parsedNow : null;
+  const valid = doc.lastValid;
+
+  useLayoutEffect(() => {
+    editorRef.current?.show(doc.href, valid ? valid.context : null, !invalid, i18n);
+  }, [doc.href, valid, invalid, i18n, editorRef]);
+
+  useLayoutEffect(() => {
+    editorRef.current?.setView(view);
+  }, [view, editorRef]);
 
   useLayoutEffect(() => {
     box.current?.parentElement?.scrollTo(0, 0);
-  }, [href]);
-
-  const invalid = current && !current.valid ? current : null;
-  const firstError = invalid ? (invalid.diagnostics.find((d) => d.severity === 'error') ?? invalid.diagnostics[0]) : undefined;
+  }, [doc.href]);
 
   return (
-    <div className="visual-scroll">
-      {invalid && <div className="banner error">{i18n.t('visual.invalid', { line: firstError?.line ?? 0 })}</div>}
-      {!projection && invalid && (
+    <div className={view.layout === 'single' ? 'visual-scroll single' : 'visual-scroll'}>
+      {invalid && <Banner invalid={invalid} />}
+      {!valid && invalid && (
         <ul className="diagnostics">
           {invalid.diagnostics.map((d, i) => (
             <li key={i} className={d.severity}>
@@ -45,8 +124,59 @@ export function VisualView({
           ))}
         </ul>
       )}
-      {projection && projection.blocks.length === 0 && <div className="placeholder">{i18n.t('visual.empty')}</div>}
-      <div className={invalid ? 'visual stale' : 'visual'} ref={box} lang="" hidden={!projection} />
+      {valid && valid.context.projection.blocks.length === 0 && <div className="placeholder">{i18n.t('visual.empty')}</div>}
+      <div className={invalid ? 'visual stale' : 'visual'} ref={box} lang="" hidden={!valid} />
+      {confirm && (
+        <MergeDialog
+          message={confirm.message}
+          onAnswer={(ok) => {
+            setConfirm(null);
+            // After the dialog is gone, so the text pane gets the focus back.
+            setTimeout(ok ? confirm.ok : confirm.cancel, 0);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function Banner({ invalid }: { invalid: Extract<OpenDocument, { valid: false }> }) {
+  const i18n = useI18n();
+  const first = invalid.diagnostics.find((d) => d.severity === 'error') ?? invalid.diagnostics[0];
+  return <div className="banner error">{i18n.t('visual.invalid', { line: first?.line ?? 0 })}</div>;
+}
+
+/** Merging drops attributes of the second paragraph: say exactly which, and ask (§7.5). */
+function MergeDialog({ message, onAnswer }: { message: string; onAnswer: (ok: boolean) => void }) {
+  const i18n = useI18n();
+  const ids = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const ok = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const d = dialog.current;
+    if (d && !d.open) d.showModal();
+    ok.current?.focus();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog merge-dialog"
+      aria-labelledby={`${ids}-title`}
+      onCancel={(e) => {
+        e.preventDefault();
+        onAnswer(false);
+      }}
+    >
+      <h2 id={`${ids}-title`}>{i18n.t('visual.mergeTitle')}</h2>
+      <p>{message}</p>
+      <div className="buttons">
+        <button type="button" onClick={() => onAnswer(false)} data-choice="cancel">
+          {i18n.t('visual.cancel')}
+        </button>
+        <button type="button" ref={ok} className="primary" onClick={() => onAnswer(true)} data-choice="merge">
+          {i18n.t('visual.merge')}
+        </button>
+      </div>
+    </dialog>
   );
 }

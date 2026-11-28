@@ -1,6 +1,7 @@
 # EPUB Proofreading Workbench — Architecture
 
-Status: Phase 0, Phase 1 (core library) and Phase 2 (shell, projects, navigation, localization) done. Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
+Status: Phases 0–4 done (spike, core library, shell and localization, source editor and save pipeline, visual
+editor). Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).
 
 This document records the technology choices, the core design, and the exact editing rules. The editing rules are the part
 most likely to be got wrong, so they are specified precisely and every rule has a test (see §10).
@@ -110,7 +111,26 @@ normalize markup. So the visual editor:
 **Composition input** (IME, and on Windows also **dead keys**) is the one case where `beforeinput` cannot be cancelled.
 During composition the DOM is allowed to change. On `compositionend` the composed text is read, the block is
 re-rendered from the projection (reverting the DOM), and the text is applied as a normal `insertText`. Verified in the
-Phase 0 spike with simulated composition (see `docs/spike-results.md` §2).
+Phase 0 spike with simulated composition (see `docs/spike-results.md` §2), and in Phase 4 in the real app through
+Chromium's IME input (E2E).
+
+Details settled in Phase 4:
+- **Clipboard**: `paste` is handled as plain text (§7.4); `copy` and `cut` put the displayed text on the clipboard
+  without markers (a `br` becomes a line break, paragraphs are separated by line breaks); `cut` then deletes the
+  selection like Delete. Drag and drop is refused.
+- `insertReplacementText` (spellcheck, autocorrect) uses the event's target range, not the selection.
+- Each visual edit is one CodeMirror transaction with a `userEvent`: typing (`input.type`) and deleting (`delete`)
+  group into one undo step like in any editor; format, split, merge and paste are steps of their own. Caret linking
+  and the current-block highlight are dispatched with `addToHistory: false`, so they never break that grouping.
+- The edit is parsed once: the editor applies the operation's changes to the text, parses the result, renders it
+  and hands that parse to the session (`adoptParse`), so the debounced re-parse has nothing left to do. Before an
+  edit the editor asks for a parse of the current text (`parseNow`), since the source may have changed within the
+  250 ms debounce.
+- The text pane renders only the blocks whose source text changed (the common prefix and suffix of blocks are kept,
+  D23).
+- **Editing shortcuts** (Ctrl+Z/Y/I/B, Ctrl+↑/↓, Ctrl+L, Ctrl+=/−/0, Ctrl+Shift+8) are handled in the renderer,
+  layout-independently. The Edit, Go and View menus show them with `registerAccelerator: false`, so the native menu
+  doesn't take the key away from the focused editor; clicking a menu item sends the command to the renderer (D25).
 
 ## 4. Modules and processes
 
@@ -131,7 +151,9 @@ src/
   renderer/
     shell/         layout, splitters, toolbars, status bar, dialogs (React)
     pdf/           PDF viewer (imperative, canvas)
-    visual/        visual editor (imperative, beforeinput)
+    visual/        visual editor (imperative, beforeinput): editor.ts (events, caret), intent.ts (pure: what an
+                   input does — pending marks, held spaces, deletion point; unit- and corpus-tested), dom.ts
+                   (DOM points ↔ display offsets), render.ts (blocks; changed blocks only), keys.ts
     source/        CodeMirror setup, lint, caret linking
     session/       open documents, dirty/valid state, autosave scheduling, view-state capture/restore
   shared/          types shared by main and renderer
@@ -345,7 +367,9 @@ reports an external change instead of overwriting it.
 
 `%APPDATA%\EpubProofreader\`:
 - `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
-  id, recent projects, UI language (§4.1), global view settings (EPUB scale, layout mode, show invisibles, …).
+  id, recent projects, UI language (§4.1), global view settings `view: { epubScale, layout: 'multi' | 'single',
+  showInvisibles, blockLabels, linkToSource, linkToVisual }` (`src/shared/view.ts`). Main owns them (the View menu
+  shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`.
 - `projects\<id>.json`:
   ```ts
   { schemaVersion: 1, id, name, pdfPath, epubRoot,
@@ -393,6 +417,23 @@ When the caret has several candidate source offsets (§5.4):
    still applies to links.
 6. **Pending format**: Ctrl+I / Ctrl+B with a collapsed caret toggles a pending mark. The next insertion is wrapped
    in (or split out of) `<i>`/`<b>`. The pending mark is cleared when the caret moves.
+
+**Rule 2a — no invisible whitespace from typing** (Phase 4, D24). Displayed spaces collapse whitespace runs (§5.3),
+so typing next to a space could write whitespace nobody can see, and the next letters would land after it:
+`Dear| Sir` + ` old` → `Dear  oldSir`. The visual editor therefore:
+- does not write a space typed right after a displayed space or at the start of a block (it would be invisible);
+- holds a space typed just before a displayed space: the caret steps over the existing space, and the next text is
+  inserted *before* that run with a space of its own (`Dear old Sir`). Backspace steps back;
+- holds a space typed at the very end of a block (rule 2);
+- remembers where a deletion happened: deleting `ol` from `Dear ol Sir` leaves `Dear  Sir` (two runs shown as one
+  space), and text typed next at the same caret goes **between** the runs (`Dear an Sir`), not after them;
+- when a deletion would leave a displayed space at the very start or end of its block (where it would become
+  hidden whitespace), deletes that space too; at the end it is held, so the next Backspace removes it.
+
+In the core this is one option: `insertText(…, { at })` takes a source offset within the whitespace collapsed into
+the space left of a collapsed caret, and deletions report `insertAt`, the source offset where the text was removed.
+Anywhere else `at` is ignored and rule 2 applies. The corpus test deletes a word in every editable block of the
+reference book with Ctrl+Backspace and retypes it key by key: the source comes back byte-identical.
 
 ### 7.2. Deletion
 
@@ -486,13 +527,20 @@ caret is kept by logical position.
 - **Multi-line mode**: normal wrapping. **Single-line mode**: each block `white-space: pre` on one line
   (whitespace still collapsed by the projection), the container scrolls horizontally, and the caret is kept in view with
   some context on both sides.
-- **Display scale**: CSS `font-size` on the container only. It never touches book files.
+- **Display scale**: CSS `font-size` on the container only (steps from 70 % to 300 %). It never touches book files.
 - **Position kept on mode/scale change**: capture the caret's logical position and the current block's viewport-relative
   top, re-layout, restore the selection, then restore the scroll so that block stays at the same height.
 - **Current block** is highlighted, and so is its source range in CodeMirror.
 - **Caret linking**: visual caret → CodeMirror selection at the mapped source offset, scrolled into view (focus stays in
   the visual editor). CodeMirror caret → highlight and scroll to the containing block. Each direction can be switched off.
-- **Show invisibles** toggle: NBSP, soft hyphen, zero-width characters, tabs.
+- **Show invisibles** toggle: NBSP (and figure / narrow NBSP) are shaded; soft hyphens and zero-width characters
+  get a thin mark. Tabs never display: they are XML whitespace and collapse into spaces (§5.3).
+- **Block labels** (optional): each block's element and classes (`p.letterSignature1`) in the margin.
+- **Refusals** (§7) are shown translated in the status bar for 8 s. The merge confirmation (§7.5) is a dialog that
+  names the attributes the merge would drop.
+- **Paragraph N / M** and pending marks are shown in the status bar. Ctrl+↑ / Ctrl+↓ put the caret at the start of
+  the previous / next block.
+- The current block's source range is highlighted in CodeMirror by a decoration mapped through edits.
 
 ## 9. PDF viewer details
 
@@ -585,3 +633,6 @@ caret is kept by logical position.
 | D20 | Closing and project changes go through the renderer (`closeRequested` → `closeWindow()`) | Only the renderer holds the drafts; main waits for it to save and ask, with a time-out so a hung renderer can't block closing (Phase 3). |
 | D21 | No auto-closing tags or other input helpers in the source editor | What is typed is exactly what goes into the file; a proofreader fixes text, not structure (Phase 3). |
 | D22 | The session layer (`renderer/session/session.ts`) has no DOM or React | Save and recovery scheduling is tested with fake timers against an in-memory main process (Phase 3). |
+| D23 | The text pane re-renders only the blocks whose source text changed; DOM positions come only from registered leaves (text nodes with their first unit index, markers with `data-unit`) | Decorations (the `↵` line break, an empty block's placeholder, the held space) can be added without breaking position mapping; typing in a long chapter re-renders one block (Phase 4). |
+| D24 | The visual editor never writes whitespace that can't be seen; text typed after a deletion goes where the text was (§7.1 rule 2a) | Collapsed spaces made "delete a word, retype it" produce `Dear  dearSir`, found by the first E2E run; it is the most common proofreading edit (Phase 4). |
+| D25 | Editing shortcuts are handled in the renderer; the menu shows them with `registerAccelerator: false`; view settings are owned by main | Shortcuts stay layout-independent (D12) and reach the focused editor; the View menu's check marks and the stored settings can't disagree (Phase 4). |

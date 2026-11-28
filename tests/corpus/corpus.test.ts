@@ -16,7 +16,8 @@ describe('corpus round-trip: fixtures', () => {
   const dir = join(FIXTURE_DIR, 'xhtml');
   for (const f of readdirSync(dir)) {
     test(f, () => {
-      const r = checkDocument(f, readFileSync(join(dir, f), 'utf8'));
+      // The retype check samples every 5th block here; the full corpus run checks all of them.
+      const r = checkDocument(f, readFileSync(join(dir, f), 'utf8'), 5);
       expect(r.failures).toEqual([]);
     });
   }
@@ -43,7 +44,7 @@ describe.runIf(corpus)('corpus round-trip: EPW_CORPUS', () => {
       pkg.spine.flatMap((s) => anchors.filter((a) => a.href === s.path)),
     );
     console.log(
-      `corpus: ${pkg.xhtmlPaths.length} files, ${blocks} blocks, ${edits} insert+delete checks, ` +
+      `corpus: ${pkg.xhtmlPaths.length} files, ${blocks} blocks, ${edits} insert+delete and delete-word+retype checks, ` +
         `${anchors.reduce((n, a) => n + a.anchors.length, 0)} page anchors, ${pageLint.length} page-anchor warnings`,
     );
     for (const w of pageLint.slice(0, 20)) console.log(`  ${w.href}:${w.line}: ${w.message}`);

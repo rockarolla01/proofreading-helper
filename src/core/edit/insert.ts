@@ -24,6 +24,14 @@ import { isMarked, toggleFormatRange } from './format.js';
 export interface InsertOptions {
   /** Pending marks (§7.1 rule 6): true wraps the inserted text in the mark, false takes it out of the mark. */
   marks?: Partial<Record<Mark, boolean>>;
+  /**
+   * Where text typed at a collapsed caret right after a displayed space goes, when the caller knows better
+   * than rule 2: a source offset within the whitespace collapsed into that space (§7.1 rule 2a). The visual
+   * editor passes the point of the last deletion there (`insertAt` of its result), so a word deleted between
+   * two spaces is retyped between them, or the start of the run when a space was typed just before it. Ignored
+   * anywhere else.
+   */
+  at?: number;
 }
 
 /**
@@ -41,7 +49,7 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
   let at: number;
   let deletions: Range[] = [];
   if (from === to) {
-    at = insertionPoint(block, from);
+    at = hintInsideSpace(block.units[from - 1], options.at) ?? insertionPoint(block, from);
   } else {
     const selected = block.units.slice(from, to).filter((u) => u.kind !== 'atom');
     const firstText = selected[0];
@@ -79,6 +87,13 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
     changes: diffToChange(ctx.source, cur.source),
     caret: positionIn(cur, cur.projection.blocks[block.index]!, caret.offset),
   };
+}
+
+/** The hint, if it lies within the whitespace of a space unit (its run and the runs collapsed into it). */
+function hintInsideSpace(left: Unit | undefined, hint: number | undefined): number | undefined {
+  if (hint === undefined || left?.kind !== 'space') return undefined;
+  const runs = [{ from: left.from, to: left.to }, ...left.extra];
+  return runs.some((r) => r.from <= hint && hint <= r.to) ? hint : undefined;
 }
 
 /** Paste plain text (§7.4). Multi-paragraph text is refused. */

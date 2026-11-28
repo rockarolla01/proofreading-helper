@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { LogicalPosition } from '../core/position/position.js';
 import type { PaneSizes, ProjectSummary } from '../shared/ipc.js';
+import { DEFAULT_VIEW, sanitizeView, type ViewSettings } from '../shared/view.js';
 import { Debouncer, writeJsonAtomic } from './atomic.js';
 
 /**
@@ -33,6 +34,8 @@ export interface AppState {
   recentProjectIds: string[];
   /** `'system'` or a locale code (§4.1). */
   uiLanguage: string;
+  /** Global view settings of the text pane (§8). */
+  view: ViewSettings;
 }
 
 export type Zoom = number | 'fit-width' | 'fit-page';
@@ -67,7 +70,7 @@ export interface Logger {
 }
 
 export function defaultAppState(): AppState {
-  return { schemaVersion: APP_STATE_VERSION, paneSizes: [...DEFAULT_PANE_SIZES], recentProjectIds: [], uiLanguage: 'system' };
+  return { schemaVersion: APP_STATE_VERSION, paneSizes: [...DEFAULT_PANE_SIZES], recentProjectIds: [], uiLanguage: 'system', view: { ...DEFAULT_VIEW } };
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -92,6 +95,7 @@ function sanitizeAppState(raw: unknown): AppState {
   if (str(raw.lastProjectId)) s.lastProjectId = raw.lastProjectId;
   if (Array.isArray(raw.recentProjectIds)) s.recentProjectIds = [...new Set(raw.recentProjectIds.filter(str))].slice(0, MAX_RECENT);
   if (str(raw.uiLanguage)) s.uiLanguage = raw.uiLanguage;
+  s.view = sanitizeView(raw.view);
   return s;
 }
 

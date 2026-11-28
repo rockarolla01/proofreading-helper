@@ -32,6 +32,12 @@ export type EditResult =
       caret: LogicalPosition;
       /** Set when the operation keeps a selection (format toggles). */
       selection?: Selection;
+      /**
+       * Deletions: the new source offset where the text was removed. When it lies inside the whitespace that
+       * collapsed into the space left of the caret, text typed next at the same caret goes there, between
+       * the two runs (`Dear ol| Sir` → delete `ol` → type `an` → `Dear an Sir`), see `InsertOptions.at`.
+       */
+      insertAt?: number;
     }
   /** Nothing changes; the editor should select this range (an atomic marker before deleting it, §7.2). */
   | { kind: 'select'; selection: Selection }
