@@ -49,6 +49,44 @@ export interface LoadedDocument {
   hash: string;
 }
 
+export interface DocumentRef {
+  projectId: string;
+  href: string;
+}
+
+export interface SaveRequest extends DocumentRef {
+  /** Text without the BOM; `bom` says whether to write one. */
+  content: string;
+  bom: boolean;
+  /** SHA-256 of the file as the renderer last saw it (`null`: it believes the file is absent). */
+  expectedHash: string | null;
+}
+
+/** `conflict`: the file changed on disk since it was loaded or saved; nothing was written (§6.2 step 3). */
+export type SaveOutcome = { kind: 'saved'; hash: string } | { kind: 'conflict'; diskHash: string | null };
+
+/** An unsaved draft in the recovery journal (§6.4). */
+export interface RecoverySnapshot extends DocumentRef {
+  content: string;
+  bom: boolean;
+  /** Hash of the file the draft was based on. */
+  baseHash: string | null;
+}
+
+export interface RecoveryEntry {
+  href: string;
+  content: string;
+  bom: boolean;
+  baseHash: string | null;
+  /** ISO time of the snapshot. */
+  savedAt: string;
+  /** The file as it is on disk now, for the diff preview; `null` if it is missing or unreadable. */
+  disk: { content: string; hash: string } | null;
+}
+
+/** The answer to "some documents have unsaved drafts" when closing (§6.4). */
+export type UnsavedChoice = 'keep' | 'discard' | 'cancel';
+
 /** Fractions of the window height for the PDF, visual and source panes; they sum to 1. */
 export type PaneSizes = [number, number, number];
 
@@ -90,6 +128,17 @@ export interface Api {
   setCurrentDocument(href: string): Promise<void>;
   setPaneSizes(sizes: PaneSizes): Promise<void>;
   setLanguage(setting: string): Promise<LanguageState>;
+  /** The only write into the EPUB: through the write guard and the save pipeline (§6.1, §6.2). */
+  saveDocument(req: SaveRequest): Promise<Result<SaveOutcome>>;
+  /** Keep the renderer's version as a copy in the backups folder (the third choice on an external change). */
+  saveDocumentCopy(req: Omit<SaveRequest, 'expectedHash'>): Promise<Result<{ path: string }>>;
+  writeRecovery(snapshot: RecoverySnapshot): Promise<void>;
+  discardRecovery(ref: DocumentRef): Promise<void>;
+  listRecovery(projectId: string): Promise<RecoveryEntry[]>;
+  /** Native dialog: these documents still have drafts that are not in the EPUB. */
+  askUnsavedDrafts(documents: string[]): Promise<UnsavedChoice>;
+  /** The renderer has saved what it could: the window may close now (answer to `closeRequested`). */
+  closeWindow(): Promise<void>;
   log(level: 'info' | 'warn' | 'error', message: string): Promise<void>;
 }
 
@@ -101,9 +150,18 @@ export interface Events {
   /** The project was opened or closed from the menu (`null` = closed). */
   projectChanged: Result<OpenedProject> | null;
   recentChanged: ProjectSummary[];
+  /** The window is closing: save, ask about drafts, then call `closeWindow()` (or nothing, to cancel). */
+  closeRequested: null;
 }
 
-export type MenuCommand = { type: 'newProject' } | { type: 'nextDocument' } | { type: 'previousDocument' };
+/** Commands that change the project go through the renderer, so it can save its drafts first. */
+export type MenuCommand =
+  | { type: 'newProject' }
+  | { type: 'openProject'; id: string }
+  | { type: 'closeProject' }
+  | { type: 'save' }
+  | { type: 'nextDocument' }
+  | { type: 'previousDocument' };
 
 /** Exposed by the preload script. */
 export interface Bridge extends Api {
@@ -122,6 +180,13 @@ export const API_METHODS = [
   'setCurrentDocument',
   'setPaneSizes',
   'setLanguage',
+  'saveDocument',
+  'saveDocumentCopy',
+  'writeRecovery',
+  'discardRecovery',
+  'listRecovery',
+  'askUnsavedDrafts',
+  'closeWindow',
   'log',
 ] as const satisfies readonly (keyof Api)[];
 
@@ -130,6 +195,6 @@ type Missing = Exclude<keyof Api, (typeof API_METHODS)[number]>;
 const _allListed: Missing extends never ? true : Missing = true;
 void _allListed;
 
-export const EVENT_NAMES = ['command', 'languageChanged', 'projectChanged', 'recentChanged'] as const satisfies readonly (keyof Events)[];
+export const EVENT_NAMES = ['command', 'languageChanged', 'projectChanged', 'recentChanged', 'closeRequested'] as const satisfies readonly (keyof Events)[];
 
 export const channel = (name: string): string => `epw:${name}`;

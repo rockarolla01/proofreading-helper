@@ -354,35 +354,22 @@ button.icon {
   margin: 12px 24px 0;
 }
 
-/* ---------- source pane */
-.source-scroll {
+/* ---------- source pane (CodeMirror) */
+.source-editor {
   flex: 1;
-  overflow: auto;
-  display: flex;
-  align-items: flex-start;
+  min-block-size: 0;
   background: #fff;
-  font: 12.5px/1.5 var(--mono);
+  --source-font-size: 12.5px;
 }
-.source-gutter,
-.source-text {
-  margin: 0;
-  padding-block: 6px;
-  font: inherit;
-}
-.source-gutter {
-  position: sticky;
-  inset-inline-start: 0;
-  padding-inline: 8px 10px;
-  text-align: end;
-  color: var(--muted);
+.source-editor .cm-gutters {
   background: var(--bg);
+  color: var(--muted);
   border-inline-end: 1px solid var(--line);
-  user-select: none;
-  min-block-size: 100%;
 }
-.source-text {
-  padding-inline: 10px;
-  tab-size: 4;
+.source-editor .cm-panels {
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--ui);
 }
 
 /* ---------- status bar */
@@ -411,4 +398,114 @@ button.icon {
 }
 .status-diagnostic.warning {
   color: var(--warning);
+}
+.save-state.saved {
+  color: #2d6b3a;
+}
+.save-state.unsaved,
+.save-state.saving {
+  color: var(--ink);
+}
+.save-state.invalid,
+.save-state.error {
+  color: var(--error);
+  font-weight: 600;
+}
+.status-notice {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- visual pane while the source has errors (§3.2) */
+.visual.stale {
+  opacity: 0.55;
+}
+
+/* ---------- external change, recovery */
+.choices {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.choices li {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.recovery-dialog {
+  inline-size: min(1000px, 94vw);
+}
+.recovery-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 3fr;
+  gap: 12px;
+  block-size: min(60vh, 560px);
+}
+.recovery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+.recovery-list li {
+  display: grid;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-block-end: 1px solid var(--line);
+}
+.recovery-list li.selected {
+  background: #e4ecf4;
+}
+.recovery-list .when {
+  color: var(--muted);
+  font-size: 12px;
+}
+.recovery-preview {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+.recovery-preview .note {
+  margin: 8px;
+  color: var(--warning);
+}
+.diff {
+  margin: 0;
+  font: 12px/1.45 var(--mono);
+}
+.diff .skipped {
+  color: var(--muted);
+  background: var(--bg);
+  padding-inline: 8px;
+  font-family: var(--ui);
+}
+.diff .line {
+  padding-inline: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff .line::before {
+  display: inline-block;
+  inline-size: 1.5ch;
+  content: ' ';
+  color: var(--muted);
+}
+.diff .added {
+  background: #e6f4e8;
+}
+.diff .added::before {
+  content: '+';
+}
+.diff .removed {
+  background: #fbe9e6;
+}
+.diff .removed::before {
+  content: '−';
 }

@@ -15,6 +15,7 @@ export const en = {
   'menu.file.openRecent': 'Open &recent',
   'menu.file.noRecent': 'No recent projects',
   'menu.file.closeProject': '&Close project',
+  'menu.file.save': '&Save',
   'menu.file.exit': 'E&xit',
   'menu.go': '&Go',
   'menu.go.nextDocument': '&Next document',
@@ -37,6 +38,15 @@ export const en = {
   'dialog.choosePdf.filter': 'PDF documents',
   'dialog.chooseEpub.title': 'Choose the extracted EPUB folder',
   'dialog.error.title': 'Something went wrong',
+  'dialog.unsaved.message': {
+    one: '{count} document has a draft that is not saved in the EPUB:',
+    other: '{count} documents have drafts that are not saved in the EPUB:',
+  },
+  'dialog.unsaved.more': { one: '…and {count} more', other: '…and {count} more' },
+  'dialog.unsaved.detail':
+    'A draft with XML errors is never written into the EPUB. Keep the drafts to be offered again next time, or discard them.',
+  'dialog.unsaved.keep': '&Keep for the next session',
+  'dialog.unsaved.discard': '&Discard',
 
   // Errors reported by the main process (code → message).
   'error.project/name-required': 'Enter a name for the project.',
@@ -51,6 +61,9 @@ export const en = {
   'error.document/not-in-book': 'This document is not part of the book: {href}',
   'error.document/read-failed': 'Could not read {href}: {detail}',
   'error.document/not-utf8': '{href} is not valid UTF-8.',
+  'error.save/not-writable': '{href} cannot be written: only the XHTML documents of the book can be saved.',
+  'error.save/invalid': '{href} has XML errors and was not saved.',
+  'error.save/failed': 'Could not save {href}: {detail}',
   'error.io': 'File error: {detail}',
   'error.unknown': 'Unexpected error: {detail}',
 
@@ -99,12 +112,68 @@ export const en = {
   'visual.lineBreak': 'Line break',
 
   // Status bar.
-  'status.readOnly': 'Read-only preview',
   'status.blocks': { one: '{count} paragraph', other: '{count} paragraphs' },
   'status.pageAnchors': { one: '{count} page anchor', other: '{count} page anchors' },
   'status.errors': { one: '{count} error', other: '{count} errors' },
   'status.warnings': { one: '{count} warning', other: '{count} warnings' },
   'status.diagnostic': 'Line {line}: {message}',
+  'status.save.saved': 'Saved',
+  'status.save.unsaved': 'Unsaved changes',
+  'status.save.saving': 'Saving…',
+  'status.save.invalid': 'Invalid — not saved',
+  'status.save.conflict': 'Changed on disk — not saved',
+  'status.save.error': 'Error: {message}',
+  'notice.copySaved': 'Your version was saved to {path}',
+
+  // External change (save pipeline).
+  'conflict.title': 'The file was changed by another program',
+  'conflict.message': '“{document}” changed on disk since it was opened or last saved. Nothing has been written.',
+  'conflict.reload': 'Reload from disk',
+  'conflict.reloadHint': 'Your changes to this document are dropped.',
+  'conflict.overwrite': 'Overwrite',
+  'conflict.overwriteHint': 'Your version replaces the file; the other version is kept in the backups.',
+  'conflict.copy': 'Save my version as a copy',
+  'conflict.copyHint': 'Your version goes to the backups folder, then the file is reloaded from disk.',
+
+  // Recovery journal.
+  'recovery.title': 'Unsaved drafts from the last session',
+  'recovery.intro': {
+    one: '{count} document has a draft that was not saved. Restore it to keep working on it, or discard it.',
+    other: '{count} documents have drafts that were not saved. Restore each one to keep working on it, or discard it.',
+  },
+  'recovery.list': 'Drafts',
+  'recovery.savedAt': 'Draft of {time}',
+  'recovery.restore': 'Restore',
+  'recovery.discard': 'Discard',
+  'recovery.notInBook': 'This document is no longer part of the book; the draft can only be discarded.',
+  'recovery.diskMissing': 'The file is missing on disk.',
+  'recovery.diskChanged': 'The file has changed on disk since this draft was made; saving it will ask what to do.',
+  'recovery.invalid': 'The draft has XML errors: fix them in the source editor before it can be saved.',
+  'recovery.noChanges': 'The draft is the same as the file on disk.',
+  'recovery.skipped': { one: '{count} unchanged line', other: '{count} unchanged lines' },
+
+  // Source editor (CodeMirror phrases; `$` is filled in by the editor).
+  'editor.find': 'Find',
+  'editor.replace': 'Replace',
+  'editor.next': 'next',
+  'editor.previous': 'previous',
+  'editor.all': 'all',
+  'editor.matchCase': 'match case',
+  'editor.regexp': 'regexp',
+  'editor.byWord': 'by word',
+  'editor.replaceOne': 'replace',
+  'editor.replaceAll': 'replace all',
+  'editor.close': 'close',
+  'editor.goToLine': 'Go to line',
+  'editor.go': 'go',
+  'editor.currentMatch': 'current match',
+  'editor.onLine': 'on line',
+  'editor.replacedOnLine': 'replaced match on line $',
+  'editor.replacedMatches': 'replaced $ matches',
+  'editor.diagnostics': 'Diagnostics',
+  'editor.noDiagnostics': 'No diagnostics',
+  'editor.controlCharacter': 'Control character',
+  'editor.selectionDeleted': 'Selection deleted',
 
   // Core messages (src/core/messages.ts). Every core code needs an entry here.
   'core.edit/no-block': 'There is no paragraph here.',

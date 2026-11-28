@@ -6,6 +6,7 @@ export interface MenuHandlers {
   newProject(): void;
   openRecent(id: string): void;
   closeProject(): void;
+  save(): void;
   nextDocument(): void;
   previousDocument(): void;
   setLanguage(setting: string): void;
@@ -72,6 +73,8 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
         { label: t.t('menu.file.newProject'), accelerator: 'CommandOrControl+Shift+N', click: () => h.newProject() },
         { label: t.t('menu.file.openRecent'), submenu: recent },
         { label: t.t('menu.file.closeProject'), enabled: m.hasProject, click: () => h.closeProject() },
+        { type: 'separator' },
+        { label: t.t('menu.file.save'), accelerator: 'CommandOrControl+S', enabled: m.hasProject, click: () => h.save() },
         { type: 'separator' },
         { label: t.t('menu.file.exit'), accelerator: 'Alt+F4', click: () => h.quit() },
       ],

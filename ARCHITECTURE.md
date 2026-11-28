@@ -298,6 +298,18 @@ Skipped when the buffer is invalid or equals the last saved content.
 
 On project open, stray `.*.epw-tmp` files from a crash are removed. Only files matching that exact pattern are touched.
 
+Details settled in Phase 3:
+- Main refuses content that is not well-formed (`save/invalid`), whatever the renderer sends. Content whose bytes
+  equal the file on disk is not written again (no backup, no new history entry).
+- `expectedHash` is `null` when the renderer believes the file is absent; a deleted file is an external change too.
+- The three choices: *Reload from disk* replaces the draft (a new editor state, so the undo history starts again).
+  *Overwrite* saves again with the hash the conflict reported, so a second external change is still caught; the
+  replaced version goes to the history as usual. *Save my version as a copy* writes it to
+  `backups\<projectId>\copies\<relative path>\<timestamp>.xhtml` and then reloads from disk. Until one is chosen,
+  autosave of that document is paused and the status bar says *Changed on disk — not saved*.
+- Main runs the operations on one file (save, copy, snapshot, discard) one after another, so a snapshot sent after a
+  save is never deleted by it.
+
 ### 6.3. Encoding and line endings
 
 - Bytes → string with a UTF-8 decoder. A BOM, if present, is remembered and written back.
@@ -318,6 +330,16 @@ a diff preview against disk.
 
 Closing the app while some document holds an **invalid** draft: the dialog asks *keep the draft for the next session /
 discard it / cancel close*. An invalid draft is never written into the EPUB.
+
+How closing works (D20): the window's `close` (and `before-quit`) is held by main, which sends `closeRequested` to the
+renderer. The renderer saves every valid draft, writes snapshots of the rest, and if some drafts are still not in
+the EPUB (invalid, a failed save, or an unresolved external change) it asks main to show the native
+keep / discard / cancel dialog. Then it calls `closeWindow()`, or nothing on *cancel*. If the renderer is gone or
+doesn't answer within 15 s, the window closes anyway: the journal is at most 2 s old. Closing or switching the
+project goes through the same steps (menu commands that change the project are sent to the renderer first).
+
+A restored draft keeps the hash of the file it was based on. If the file changed on disk since, its first save
+reports an external change instead of overwriting it.
 
 ### 6.5. State files
 
@@ -560,3 +582,6 @@ caret is kept by logical position.
 | D17 | UI localization through typed catalogs in `src/shared/i18n` and a small own formatter; the core returns codes, not text | A language becomes one data file; the type check catches missing keys; placeholders and plurals (`Intl.PluralRules`) are all that is needed, so a library would add little. The core stays independent of any UI language. |
 | D18 | oxlint instead of ESLint | typescript-eslint requires TypeScript < 6.1 through its JS API; the project uses TypeScript 7 (native, no JS API). oxlint parses TSX itself and has `react/jsx-no-literals`. User-facing props are checked by a unit test instead of lint options (Phase 2). |
 | D19 | Sandboxed renderer; preload built as CommonJS | `sandbox: true` + `contextIsolation`; Electron loads a sandboxed preload only as CommonJS, and the package is `"type": "module"`, hence `index.cjs` (Phase 2). |
+| D20 | Closing and project changes go through the renderer (`closeRequested` → `closeWindow()`) | Only the renderer holds the drafts; main waits for it to save and ask, with a time-out so a hung renderer can't block closing (Phase 3). |
+| D21 | No auto-closing tags or other input helpers in the source editor | What is typed is exactly what goes into the file; a proofreader fixes text, not structure (Phase 3). |
+| D22 | The session layer (`renderer/session/session.ts`) has no DOM or React | Save and recovery scheduling is tested with fake timers against an in-memory main process (Phase 3). |

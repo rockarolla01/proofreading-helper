@@ -23,15 +23,20 @@ The first start shows *No project open*. *New project…* asks for a name, the s
 folder (the one that contains `META-INF/container.xml`). For the reference book that is
 `..\lovecraft-selected-letters-epub\lovecraft-selected-letters-1\src` with a PDF from `pdf_source\`.
 
-State, logs and (later) backups live in `%APPDATA%\EpubProofreader\`. Nothing is written into the EPUB folder in
-this version: both panes are read-only.
+The source pane (bottom) is editable; the text pane is still read-only. Edits are saved automatically 1.5 s after
+you stop typing, when you switch documents, on *File → Save* (Ctrl+S) and on close. A document with XML errors is
+never written into the EPUB: its draft is kept in memory and in the recovery journal, and offered again after a crash.
+
+State, logs, backups (`backups\<project>\originals`, `history`, `copies`) and the recovery journal live in
+`%APPDATA%\EpubProofreader\`. The only files written into the EPUB folder are the XHTML documents you edit (through
+a short-lived `.<name>.epw-tmp` file next to each).
 
 ## Checks
 
 ```sh
 npm run check         # type check + lint + unit tests (run this before committing)
 npm run lint          # oxlint
-npm run test:e2e      # builds, then drives the real app with Playwright (an off-screen window, about 10 s)
+npm run test:e2e      # builds, then drives the real app with Playwright (an off-screen window, about 30 s)
 ```
 
 ## Unit tests

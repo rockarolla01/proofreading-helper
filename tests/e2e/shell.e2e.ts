@@ -53,7 +53,7 @@ const title = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => 
 /** UI chrome text (labels, tooltips) outside book content, paths and data. */
 function chromeTexts(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const skip = (el: Element | null) => !!el?.closest('.visual, .source-scroll, [data-content], option');
+    const skip = (el: Element | null) => !!el?.closest('.visual, .cm-content, [data-content], option');
     const out: string[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -98,9 +98,10 @@ describe('Phase 2 shell (E2E)', () => {
       // Every document opens in both panes; the source pane shows the exact file.
       for (const href of options) {
         await page.selectOption('.document-select', href);
-        await page.waitForFunction((h) => document.querySelector('.status-path')?.textContent === h && !!document.querySelector('.source-text'), href);
-        const src = await page.$eval('.source-text', (e) => e.textContent);
-        expect(src).toBe((await readFile(path.join(epub, ...href.split('/')), 'utf8')).replace(/\r/g, ''));
+        await page.waitForFunction((h) => document.querySelector('.status-path')?.textContent === h, href);
+        // The editor holds the exact file (CRLF and all); CodeMirror renders only the visible lines, so read its state.
+        const file = await readFile(path.join(epub, ...href.split('/')), 'utf8');
+        await page.waitForFunction((f) => document.querySelector<HTMLElement>('.source-editor')?.epwView?.state.sliceDoc() === f, file);
       }
       // Section0019 has a page anchor in the middle of a paragraph, shown as a marker.
       await page.selectOption('.document-select', 'OEBPS/Text/Section0019.xhtml');
@@ -152,7 +153,8 @@ describe('Phase 2 shell (E2E)', () => {
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
       const ru = await chromeTexts(page);
       const ruMenu = await menuLabels(app);
-      expect(ru).toContain('Только просмотр');
+      expect(ru.some((s) => /абзац/.test(s))).toBe(true);
+      expect(ruMenu[0]).toContain('&Сохранить');
       expect(ruMenu[0]![0]).toBe('&Файл');
       expect(await title(app)).toMatch(/— Mini — EPUB Proofreader$/);
       // Nothing English is left in the chrome (except language-neutral strings and the app name).

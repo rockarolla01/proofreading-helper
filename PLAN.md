@@ -118,18 +118,27 @@ pseudo-locale. ESLint was replaced by oxlint, because typescript-eslint cannot r
 
 ### Phase 3 — Source editor and save pipeline
 
-- [ ] CodeMirror 6: XML highlighting, line numbers, search/replace within the document, lint diagnostics from `core`
+- [x] CodeMirror 6: XML highlighting, line numbers, search/replace within the document, lint diagnostics from `core`
       (errors and warnings), `lineSeparator` `"\n"` (always read with `sliceDoc()`), BOM kept.
-- [ ] Session layer: open documents kept in memory (dirty / valid / saved-hash), switching documents keeps drafts.
-- [ ] Main-process save pipeline (§6.2): write guard, external-change check with the three-choice dialog, original
+- [x] Session layer: open documents kept in memory (dirty / valid / saved-hash), switching documents keeps drafts.
+- [x] Main-process save pipeline (§6.2): write guard, external-change check with the three-choice dialog, original
       backup, rolling history (10), temp + fsync + rename with retry, cleanup of stray temp files.
-- [ ] Autosave (1.5 s debounce, valid only), save on document switch and on close, Ctrl+S. Status bar *Saving / Saved /
+- [x] Autosave (1.5 s debounce, valid only), save on document switch and on close, Ctrl+S. Status bar *Saving / Saved /
       Error / Invalid — not saved*.
-- [ ] Recovery journal (§6.4) and the restore dialog on startup. Close dialog when invalid drafts exist.
-- [ ] Main-process tests in temp dirs (§10).
+- [x] Recovery journal (§6.4) and the restore dialog on startup. Close dialog when invalid drafts exist.
+- [x] Main-process tests in temp dirs (§10).
 
 **Exit criteria**: source editing is safe on its own. Kill the process mid-edit → the draft is offered on the next start.
 An invalid draft is never written. Files outside the writable set cannot be written (tested).
+
+**Result**: met. `npm run test:e2e` covers the criteria with the built app: an edit is autosaved and only that file
+changes (the PDF and every other file keep their hashes); the process tree is killed while a document holds an
+invalid draft, and the next start offers it with a diff, restores it, still doesn't write it, and saves it once fixed;
+the write guard refuses the OPF, `mimetype`, `container.xml` and paths outside the book; an external change stops
+the save and the *copy* and *overwrite* choices work; closing with an invalid draft asks, *cancel* keeps the window,
+*keep* leaves the draft for the next start. The pipeline itself is unit-tested in temp folders (backups, history
+limit, BOM/CRLF, retry on a locked file, temp-file clean-up), and the session layer with fake timers. Choices made
+where the plan was silent are in ARCHITECTURE §6.2, §6.4 and D20–D22.
 
 ### Phase 4 — Visual editor
 

@@ -1,30 +1,70 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Diagnostic } from '../../core/types.js';
-import type { DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
-import { useDocument, type DocumentState } from '../session/useDocument.js';
-import { SourceView } from '../source/SourceView.js';
+import type { AppError, DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
+import { contentOf, saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
+import { SourceEditor } from '../source/SourceEditor.js';
 import { VisualView } from '../visual/VisualView.js';
-import { GLYPH } from './api.js';
+import { GLYPH, logError } from './api.js';
+import { ConflictDialog } from './ConflictDialog.js';
 import { errorText, useI18n } from './i18n.js';
 import { PaneLayout } from './PaneLayout.js';
 
+type Load = { href: string; error?: AppError };
+
 export function Workspace({
   opened,
+  session,
   href,
   onNavigate,
   paneSizes,
   onPaneSizes,
 }: {
   opened: OpenedProject;
+  session: Session;
   href: string;
   onNavigate: (href: string) => void;
   paneSizes: PaneSizes;
   onPaneSizes: (s: PaneSizes) => void;
 }) {
   const i18n = useI18n();
-  const doc = useDocument(href);
+  useSyncExternalStore(session.subscribe, () => session.version);
+  const [load, setLoad] = useState<Load | null>(null);
+  /** A message about this document (a copy was saved, a reload failed). */
+  const [notice, setNotice] = useState<{ href: string; text: string } | null>(null);
   const docs = opened.documents;
   const index = docs.findIndex((d) => d.href === href);
+
+  useEffect(() => {
+    let alive = true;
+    session.load(href).then(
+      (r) => {
+        if (alive) setLoad(r.ok ? { href } : { href, error: r.error });
+      },
+      (e: unknown) => {
+        logError(`load ${href}`, e);
+        if (alive) setLoad({ href, error: { code: 'unknown', params: { detail: String(e) } } });
+      },
+    );
+    return () => {
+      alive = false;
+      // Leaving a document saves it (§6.2); its draft stays in memory either way.
+      void session.save(href);
+    };
+  }, [session, href]);
+
+  const doc = load?.href === href && !load.error ? session.get(href) : undefined;
+  const error = load?.href === href ? load.error : undefined;
+
+  const resolve = async (choice: ConflictChoice) => {
+    const r = await session.resolveConflict(href, choice);
+    if (!r.ok) setNotice({ href, text: errorText(i18n, r.error) });
+    else if (r.value.copyPath) setNotice({ href, text: i18n.t('notice.copySaved', { path: r.value.copyPath }) });
+  };
+
+  const pane = (render: (d: SessionDoc) => ReactNode) =>
+    doc ? render(doc) : <div className={error ? 'placeholder error' : 'placeholder'}>{error ? errorText(i18n, error) : i18n.t('pane.loading')}</div>;
+
+  const conflict = doc && saveStatus(doc).kind === 'conflict';
 
   return (
     <div className="workspace">
@@ -39,23 +79,26 @@ export function Workspace({
           </div>
         </section>
         <section className="pane-body visual-pane" aria-label={i18n.t('pane.visual')}>
-          <DocumentPane state={doc}>{(s) => <VisualView doc={s.doc} />}</DocumentPane>
+          {pane((d) => (
+            <VisualView href={d.href} valid={d.lastValid} current={d.parsedContent === contentOf(d) ? d.parsed : null} />
+          ))}
         </section>
         <section className="pane-body source-pane" aria-label={i18n.t('pane.source')}>
-          <DocumentPane state={doc}>{(s) => <SourceView text={s.loaded.content} />}</DocumentPane>
+          {pane((d) => (
+            <SourceEditor session={session} doc={d} />
+          ))}
         </section>
       </PaneLayout>
-      <StatusBar state={doc} />
+      <StatusBar href={href} doc={doc} notice={notice?.href === href ? notice.text : null} />
+      {conflict && <ConflictDialog document={documentName(docs, href)} onChoose={resolve} />}
     </div>
   );
 }
 
-function DocumentPane({ state, children }: { state: DocumentState; children: (s: Extract<DocumentState, { status: 'ready' }>) => ReactNode }) {
-  const i18n = useI18n();
-  if (state.status === 'loading') return <div className="placeholder">{i18n.t('pane.loading')}</div>;
-  if (state.status === 'error') return <div className="placeholder error">{errorText(i18n, state.error)}</div>;
-  return <>{children(state)}</>;
-}
+const documentName = (docs: DocumentEntry[], href: string) => {
+  const d = docs.find((x) => x.href === href);
+  return d ? (d.title ?? d.fileName) : href;
+};
 
 export function documentLabel(t: ReturnType<typeof useI18n>, d: DocumentEntry): string {
   const entry = d.title ? t.t('documentList.entry', { title: d.title, file: d.fileName }) : d.fileName;
@@ -88,17 +131,38 @@ function DocumentBar({ documents, index, onNavigate }: { documents: DocumentEntr
   );
 }
 
-function StatusBar({ state }: { state: DocumentState }) {
+function SaveState({ doc }: { doc: SessionDoc }) {
   const i18n = useI18n();
-  const items: string[] = [i18n.t('status.readOnly')];
+  const s = saveStatus(doc);
+  switch (s.kind) {
+    case 'clean':
+      return null;
+    case 'saved':
+      return <span className="save-state saved">{i18n.t('status.save.saved')}</span>;
+    case 'unsaved':
+      return <span className="save-state unsaved">{i18n.t('status.save.unsaved')}</span>;
+    case 'saving':
+      return <span className="save-state saving">{i18n.t('status.save.saving')}</span>;
+    case 'invalid':
+      return <span className="save-state invalid">{i18n.t('status.save.invalid')}</span>;
+    case 'conflict':
+      return <span className="save-state error">{i18n.t('status.save.conflict')}</span>;
+    case 'error':
+      return <span className="save-state error">{i18n.t('status.save.error', { message: errorText(i18n, s.error) })}</span>;
+  }
+}
+
+function StatusBar({ href, doc, notice }: { href: string; doc: SessionDoc | undefined; notice: string | null }) {
+  const i18n = useI18n();
+  const items: string[] = [];
   let first: Diagnostic | undefined;
-  if (state.status === 'ready') {
-    const d = state.doc;
-    const errors = d.diagnostics.filter((x) => x.severity === 'error');
-    const warnings = d.diagnostics.filter((x) => x.severity === 'warning');
-    if (d.valid) {
-      items.push(i18n.t('status.blocks', { count: d.context.projection.blocks.length }));
-      items.push(i18n.t('status.pageAnchors', { count: d.context.projection.pageAnchors.length }));
+  if (doc) {
+    const p = doc.parsed;
+    const errors = p.diagnostics.filter((x) => x.severity === 'error');
+    const warnings = p.diagnostics.filter((x) => x.severity === 'warning');
+    if (p.valid) {
+      items.push(i18n.t('status.blocks', { count: p.context.projection.blocks.length }));
+      items.push(i18n.t('status.pageAnchors', { count: p.context.projection.pageAnchors.length }));
     }
     if (errors.length) items.push(i18n.t('status.errors', { count: errors.length }));
     if (warnings.length) items.push(i18n.t('status.warnings', { count: warnings.length }));
@@ -107,8 +171,9 @@ function StatusBar({ state }: { state: DocumentState }) {
   return (
     <footer className="status-bar">
       <span className="status-path" data-content>
-        {state.href}
+        {href}
       </span>
+      {doc && <SaveState doc={doc} />}
       {items.map((s) => (
         <span key={s}>{s}</span>
       ))}
@@ -117,6 +182,7 @@ function StatusBar({ state }: { state: DocumentState }) {
           {i18n.t('status.diagnostic', { line: first.line, message: i18n.core(first.code, first.params, first.message) })}
         </span>
       )}
+      {notice && <span className="status-notice">{notice}</span>}
     </footer>
   );
 }

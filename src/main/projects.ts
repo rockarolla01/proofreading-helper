@@ -1,14 +1,17 @@
-import type { LoadedDocument, NewProjectInput, OpenedProject, Result } from '../shared/ipc.js';
+import type { LoadedDocument, NewProjectInput, OpenedProject, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
 import { fail, openBook, readDocument, validateNewProject, type Book } from './book.js';
+import { EpubFiles, type EpubFilesOptions } from './epub-fs.js';
 import { StoreError, summary, type Logger, type ProjectFile, type StateStore } from './store.js';
 
 /** The open project and the operations on it. No Electron here, so it is tested directly. */
 export class ProjectService {
-  private current: { file: ProjectFile; book: Book } | null = null;
+  private current: { file: ProjectFile; book: Book; files: EpubFiles } | null = null;
 
   constructor(
     private readonly store: StateStore,
     private readonly log: Logger,
+    /** For tests: retry timing, a failing rename, the clock. */
+    private readonly fileOptions: Pick<EpubFilesOptions, 'atomic' | 'now'> = {},
   ) {}
 
   get project(): ProjectFile | null {
@@ -79,9 +82,44 @@ export class ProjectService {
     return d ? (d.title ?? d.fileName) : undefined;
   }
 
-  private activate(file: ProjectFile, book: Book): Result<OpenedProject> {
+  /** The open project's files, if `projectId` is still the open project (a late call after a switch is refused). */
+  private filesOf(projectId: string): EpubFiles | null {
+    return this.current && this.current.file.id === projectId ? this.current.files : null;
+  }
+
+  async save(req: SaveRequest): Promise<Result<SaveOutcome>> {
+    const f = this.filesOf(req.projectId);
+    if (!f) return fail('project/no-project');
+    return f.save(req.href, req.content, req.bom, req.expectedHash);
+  }
+
+  async saveCopy(req: Omit<SaveRequest, 'expectedHash'>): Promise<Result<{ path: string }>> {
+    const f = this.filesOf(req.projectId);
+    if (!f) return fail('project/no-project');
+    return f.saveCopy(req.href, req.content, req.bom);
+  }
+
+  async writeRecovery(projectId: string, href: string, content: string, bom: boolean, baseHash: string | null): Promise<void> {
+    await this.filesOf(projectId)?.writeRecovery(href, content, bom, baseHash);
+  }
+
+  async discardRecovery(projectId: string, href: string): Promise<void> {
+    await this.filesOf(projectId)?.discardRecovery(href);
+  }
+
+  async listRecovery(projectId: string): Promise<RecoveryEntry[]> {
+    return (await this.filesOf(projectId)?.listRecovery()) ?? [];
+  }
+
+  private async activate(file: ProjectFile, book: Book): Promise<Result<OpenedProject>> {
     file.openedAt = new Date().toISOString();
-    this.current = { file, book };
+    const files = await EpubFiles.open({ ...this.fileOptions, projectId: file.id, root: book.root, pkg: book.pkg, dataDir: this.store.dir, log: this.log });
+    try {
+      await files.cleanupTempFiles();
+    } catch (e) {
+      this.log.warn(`temp clean-up: ${String(e)}`);
+    }
+    this.current = { file, book, files };
     this.store.writeProject(file);
     this.store.markOpened(file.id);
     const remembered = file.epubView.position?.href;
