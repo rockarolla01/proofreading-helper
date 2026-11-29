@@ -8,10 +8,10 @@
   before it (you can change it), and the **corrected text**, prefilled with the original so you just type the fix;
   an optional note. Enter adds it.
 - **Errata list** (**Ctrl+Shift+E**, *Edit → Errata list…*): every entry in book order, with *Go to* (opens the
-  document and selects the text), *Edit* and *Remove*. *Copy as text* or *Copy as XHTML* (in the markup of the
-  book's errata pages, the page linked to its anchor) puts the whole list on the clipboard.
+  document and selects the text), *Edit* and *Remove*. *Copy as text* puts the whole list on the clipboard, one
+  line per entry, to arrange in an errata page as you like.
 - The list is kept in the project file between sessions. The EPUB is never changed by it.
-- **Tests**: 329 unit tests (selection text and context, storage, book order, export, keys, the context menu), 38 E2E
+- **Tests**: 327 unit tests (selection text and context, storage, book order, copying, keys, the context menu), 38 E2E
   tests (1 new: both panes, right-click, the list, edit, go to, copy, remove, restart).
 
 ## Word at the caret (2026-11-29)

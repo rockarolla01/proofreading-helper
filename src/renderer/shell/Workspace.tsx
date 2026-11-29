@@ -81,7 +81,7 @@ export function Workspace({
   const [errata, setErrata] = useState<Erratum[]>(opened.errata);
   const [errataOpen, setErrataOpen] = useState(false);
   /** The entry being added: its text, and the page found for it. */
-  const [adding, setAdding] = useState<{ href: string; text: ErratumText; page: string; pageAnchor?: { href: string; id: string } } | null>(null);
+  const [adding, setAdding] = useState<{ href: string; text: ErratumText; page: string } | null>(null);
   /** Where the focus was before a dialog took it, to give it back. */
   const focusBefore = useRef<HTMLElement | null>(null);
   /** An errata entry to select once its document is shown (Go to, §8.1). */
@@ -277,7 +277,7 @@ export function Workspace({
     const a = await pageAnchorAt(docs, at, text.sourceFrom, anchorsOf);
     if (document.querySelector('dialog[open]')) return;
     rememberFocus();
-    setAdding({ href: at, text, page: a?.label ?? '', ...(a?.id !== undefined ? { pageAnchor: { href: a.href, id: a.id } } : {}) });
+    setAdding({ href: at, text, page: a?.label ?? '' });
   };
 
   const addErratum = (pane: 'visual' | 'source') => {
@@ -306,8 +306,6 @@ export function Workspace({
       createdAt: now,
       updatedAt: now,
     };
-    // The anchor link is kept only while the page is the one found from it.
-    if (a.pageAnchor && f.page === a.page) e.pageAnchor = a.pageAnchor;
     void storeErrata([...errata, e]);
     notify(i18n.t('erratum.added', { original: e.original, correction: e.correction }));
   };

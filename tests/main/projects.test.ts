@@ -206,7 +206,6 @@ describe('PDF and page map', () => {
       start: pos(4),
       end: pos(9),
       page: '8',
-      pageAnchor: { href: 'OEBPS/Text/Section0001.xhtml', id: 'page8' },
       original: 'grandeur',
       before: 'over past',
       after: '',

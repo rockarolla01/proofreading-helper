@@ -2,8 +2,6 @@ import { describe, expect, test } from 'vitest';
 import {
   erratumTextAt,
   errataText,
-  errataXhtml,
-  relativeHref,
   sanitizeErrata,
   sortErrata,
   type Erratum,
@@ -90,10 +88,9 @@ const entry = (over: Partial<Erratum>): Erratum => ({
 describe('errata: the stored list', () => {
   test('bad entries and repeated ids are dropped; missing fields get defaults', () => {
     const good = entry({ id: 'a' });
-    const list = sanitizeErrata([good, { ...good }, { id: 'b' }, null, { ...good, id: 'c', start: { blockIndex: -1, offset: 0 } }, { ...good, id: 'd', note: 5, pageAnchor: { href: 'x' } }]);
+    const list = sanitizeErrata([good, { ...good }, { id: 'b' }, null, { ...good, id: 'c', start: { blockIndex: -1, offset: 0 } }, { ...good, id: 'd', note: 5 }]);
     expect(list.map((e) => e.id)).toEqual(['a', 'd']);
     expect(list[1]!.note).toBe('');
-    expect(list[1]!.pageAnchor).toBeUndefined();
     expect(sanitizeErrata('nope')).toEqual([]);
   });
 
@@ -110,10 +107,10 @@ describe('errata: the stored list', () => {
   });
 });
 
-describe('errata: export', () => {
+describe('errata: copying', () => {
   const words: ErrataWords = { page: (l) => `Page ${l}`, group: (h) => (h === 'Text/a.xhtml' ? 'Letter 3' : 'Contents & more') };
   const list = [
-    entry({ id: '1', page: '8', pageAnchor: { href: 'Text/a.xhtml', id: 'page8' }, before: 'over past ', original: 'granduer', correction: 'grandeur' }),
+    entry({ id: '1', page: '8', before: 'over past ', original: 'granduer', correction: 'grandeur' }),
     entry({ id: '2', page: '9', original: 'Castillian', after: ' pronunciation', correction: 'Castilian', note: 'as in <b>' }),
     entry({ id: '3', href: 'Text/b.xhtml', original: 'a & b', correction: 'a and b' }),
   ];
@@ -122,22 +119,5 @@ describe('errata: export', () => {
     expect(errataText(list, words)).toBe(
       ['Letter 3', 'Page 8: over past [granduer] ⇒ grandeur', 'Page 9: [Castillian] pronunciation ⇒ Castilian (as in <b>)', '', 'Contents & more', '[a & b] ⇒ a and b'].join('\n'),
     );
-  });
-
-  test('XHTML in the errata pages’ markup, escaped, with relative links', () => {
-    const x = errataXhtml(list, words, 'Text/Errata.xhtml');
-    expect(x).toContain('<p class="errataHeader">Letter 3</p>');
-    expect(x).toContain('<li><span class="errataPage"><a href="a.xhtml#page8">Page 8</a>: </span>over past <b>granduer</b> ⇒ grandeur</li>');
-    expect(x).toContain('<li><span class="errataPage">Page 9: </span><b>Castillian</b> pronunciation ⇒ Castilian (<i>as in &lt;b&gt;</i>)</li>');
-    expect(x).toContain('<p class="errataHeader">Contents &amp; more</p>');
-    expect(x).toContain('<li><b>a &amp; b</b> ⇒ a and b</li>');
-    expect(x.match(/<div class="errataGroup">/g)).toHaveLength(2);
-    expect(x.match(/<\/div>/g)).toHaveLength(2);
-  });
-
-  test('relative hrefs', () => {
-    expect(relativeHref('Text/Errata.xhtml', 'Text/a.xhtml')).toBe('a.xhtml');
-    expect(relativeHref('Text/Errata.xhtml', 'Other/a.xhtml')).toBe('../Other/a.xhtml');
-    expect(relativeHref('Errata.xhtml', 'Text/a.xhtml')).toBe('Text/a.xhtml');
   });
 });

@@ -2,7 +2,7 @@
  * The errata list with the built app (`npm run test:e2e`, ARCHITECTURE §8.1):
  * - Ctrl+E on a selection in the text pane, and on the word at the caret in the source pane, opens the Add
  *   dialog with the printed page found from the anchor before the text; the entry is stored in the project file;
- * - Ctrl+Shift+E shows the list in book order: edit, go to (switching documents), copy as XHTML, remove;
+ * - Ctrl+Shift+E shows the list in book order: edit, go to (switching documents), copy as text, remove;
  * - the EPUB is never changed.
  * The window is off-screen and inactive (ARCHITECTURE §10).
  */
@@ -108,7 +108,7 @@ describe('Errata list (E2E)', () => {
       await page.keyboard.press('Enter');
       await page.waitForSelector('.erratum-dialog', { state: 'detached' });
       let list = await errataOnDisk(id, (l) => l.length === 1);
-      expect(list[0]).toMatchObject({ href: SECOND, page: '4', pageAnchor: { href: SECOND, id: 'page4' }, original: 'nonsenical', correction: 'nonsensical' });
+      expect(list[0]).toMatchObject({ href: SECOND, page: '4', original: 'nonsenical', correction: 'nonsensical' });
       // The focus is back in the text pane.
       await page.waitForFunction(() => document.activeElement?.closest('.visual-pane') !== null);
 
@@ -176,11 +176,12 @@ describe('Errata list (E2E)', () => {
       expect((await rows())[1]![3]).toBe('Venus (planet)');
       await errataOnDisk(id, (l) => l[1]?.correction === 'Venus (planet)');
 
-      // Copy as XHTML: the errata pages' markup, the page linked to its anchor.
-      await page.click('.errata-dialog [data-choice="copyXhtml"]');
+      // Copy as text: one line per entry, grouped by document.
+      await page.click('.errata-dialog [data-choice="copyText"]');
       await page.waitForFunction(() => document.querySelector('.errata-message')?.textContent === 'Copied 2 entries.');
-      const xhtml = await app.evaluate(({ clipboard }) => clipboard.readText());
-      expect(xhtml).toContain('<li><span class="errataPage"><a href="Section0002.xhtml#page4">Page 4</a>: </span>gravity the most <b>nonsenical</b> collection of wild ⇒ nonsensical</li>');
+      expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
+        ['2. TO MAURICE W. MOE', 'Page 4: gravity the most [nonsenical] collection of wild ⇒ nonsensical', 'Page 5: to the planet [Venus]! Even the ⇒ Venus (planet) (check the scan)'].join('\n'),
+      );
 
       // Go to: switches to the entry's document and selects its text.
       await page.click(`.errata tbody tr:nth-child(1) [data-action="goTo"]`);

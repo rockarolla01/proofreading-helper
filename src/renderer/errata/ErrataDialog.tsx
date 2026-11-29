@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { errataText, errataXhtml, sortErrata, type Erratum, type ErrataWords } from '../../core/index.js';
+import { errataText, sortErrata, type Erratum, type ErrataWords } from '../../core/index.js';
 import type { DocumentEntry } from '../../shared/ipc.js';
 import { api, GLYPH, logError } from '../shell/api.js';
 import { useI18n } from '../shell/i18n.js';
@@ -7,7 +7,7 @@ import { ErratumDialog, type ErratumFields } from './ErratumDialog.js';
 
 /**
  * The errata list (§8.1) in book order: page, document, the text with its context, the correction. Entries are
- * edited, removed or gone to from here; the whole list is copied as plain text or as XHTML for an errata page.
+ * edited, removed or gone to from here; the whole list is copied as plain text, for the person to arrange.
  */
 export function ErrataDialog({
   errata,
@@ -44,8 +44,8 @@ export function ErrataDialog({
 
   const words: ErrataWords = { page: (label) => i18n.t('errata.export.page', { label }), group: documentName };
 
-  const copy = async (kind: 'text' | 'xhtml') => {
-    const text = kind === 'text' ? errataText(sorted, words) : errataXhtml(sorted, words);
+  const copy = async () => {
+    const text = errataText(sorted, words);
     try {
       await api.writeClipboard(text);
       setMessage(i18n.t('errata.copied', { count: sorted.length }));
@@ -134,11 +134,8 @@ export function ErrataDialog({
             {message}
           </span>
         )}
-        <button type="button" onClick={() => void copy('text')} disabled={sorted.length === 0} data-choice="copyText">
+        <button type="button" onClick={() => void copy()} disabled={sorted.length === 0} data-choice="copyText">
           {i18n.t('errata.copyText')}
-        </button>
-        <button type="button" onClick={() => void copy('xhtml')} disabled={sorted.length === 0} data-choice="copyXhtml">
-          {i18n.t('errata.copyXhtml')}
         </button>
         <button type="button" ref={close} className="primary" onClick={onClose} data-choice="close">
           {i18n.t('errata.close')}

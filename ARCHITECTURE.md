@@ -589,8 +589,7 @@ the EPUB; it is a record the proofreader can copy into an errata page.
   add (only spaces, inside a tag), or a text pane behind the source (§3.2): a message in the status bar instead.
   At most 500 characters.
 - **The page**: the printed page of the anchor before the text's first character, in its document or an earlier one
-  (the same rule as Ctrl+J, §9). It is shown in the dialog and can be changed or cleared; the anchor (`href` + `id`)
-  is stored only while the page is the one found from it, for the link in the exported list.
+  (the same rule as Ctrl+J, §9). It is shown in the dialog and can be changed or cleared.
 - **The dialog** shows the document, the text with up to three words of context on each side (the spacing next to
   the text is kept: `Venus` + `! Even the`), the page, the **corrected text** (prefilled with the original, selected,
   focused, so typing replaces it) and an optional note. Enter adds the entry; Esc cancels; the focus goes back to
@@ -598,10 +597,8 @@ the EPUB; it is a record the proofreader can copy into an errata page.
 - **The list** (**Ctrl+Shift+E**, *Edit → Errata list…*): entries in book order (spine, then position), each with
   *Go to* (switches to its document and selects the text in the text pane; caret linking selects it in the source),
   *Edit* (page, correction, note) and *Remove*. *Copy as text* puts one line per entry on the clipboard,
-  grouped by document (`Page 8: over past [granduer] ⇒ grandeur`); *Copy as XHTML* puts it in the markup of the
-  reference book's errata pages (`div.errataGroup` › `p.errataHeader` + `ul.errataItem` › `li` with
-  `span.errataPage` linking the page anchor, the original in `<b>`, the note in `<i>`), links relative to the first
-  entry's document folder. The clipboard is written by main (`writeClipboard`), which works when the window is not
+  grouped by document (`Page 8: over past [granduer] ⇒ grandeur`). There is deliberately no markup export: how an
+  errata page is structured (grouping, wording, links) is the proofreader's decision. The clipboard is written by main (`writeClipboard`), which works when the window is not
   focused.
 - **Stored position**: the start and end as logical positions (§5.5, block `id` first, then index), so *Go to* still
   finds the text after edits elsewhere in the document; an entry whose document has left the book says so.
@@ -752,4 +749,4 @@ the EPUB; it is a record the proofreader can copy into an errata page.
 | D29 | Calibrating a single page among spreads also starts spreads again at the next page on the next sheet | In the reference scan pages scanned alone (99, 303) sit next to plates and spreads resume right after them; this halves the calibrations there, and a wrong guess is corrected by calibrating again (Phase 5, page-map check). |
 | D30 | Autosave can be switched off; then documents with unsaved changes are marked `*` and closing offers *Save* | Some people want to decide when the EPUB is written. The recovery journal still runs, so switching autosave off costs no crash safety (Settings). |
 | D31 | Global settings for how the person works, project settings for the book's markup conventions | Autosave and the language are personal; `<i>` vs `<em>` depends on the book, and a person may proofread books with different conventions (Settings). |
-| D32 | The errata list is project data, never EPUB content; it is exported through the clipboard | Writing an errata page is an edit the proofreader makes deliberately (the visual and source editors), and the book's errata page has its own grouping and notes; copying the generated markup keeps the one write path into the EPUB (§6.2) (Errata list). |
+| D32 | The errata list is project data, never EPUB content; it is copied as plain text only | Writing an errata page is an edit the proofreader makes deliberately (the visual and source editors), structured as they choose; the app generates no errata markup, and the EPUB keeps one write path (§6.2) (Errata list). |

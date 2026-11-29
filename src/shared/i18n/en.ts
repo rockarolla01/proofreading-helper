@@ -263,7 +263,6 @@ export const en = {
   'errata.editNamed': 'Edit “{original}”',
   'errata.removeNamed': 'Remove “{original}”',
   'errata.copyText': 'Copy as text',
-  'errata.copyXhtml': 'Copy as XHTML',
   'errata.copied': { one: 'Copied {count} entry.', other: 'Copied {count} entries.' },
   'errata.close': 'Close',
   'errata.export.page': 'Page {label}',

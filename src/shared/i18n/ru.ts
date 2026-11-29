@@ -271,7 +271,6 @@ export const ru = {
   'errata.editNamed': 'Изменить «{original}»',
   'errata.removeNamed': 'Удалить «{original}»',
   'errata.copyText': 'Копировать как текст',
-  'errata.copyXhtml': 'Копировать как XHTML',
   'errata.copied': { one: 'Скопирована {count} запись.', few: 'Скопированы {count} записи.', many: 'Скопировано {count} записей.', other: 'Скопировано {count} записи.' },
   'errata.close': 'Закрыть',
   'errata.export.page': 'Страница {label}',

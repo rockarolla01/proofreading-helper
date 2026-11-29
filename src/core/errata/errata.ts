@@ -1,8 +1,6 @@
-import { dirname, normalize } from '../epub/path.js';
 import { makePosition, sourceToPosition, type LogicalPosition } from '../position/position.js';
 import { wordAtSource } from '../projection/word.js';
 import type { Block, Projection, Unit } from '../projection/types.js';
-import { escapeText } from '../xhtml/escape.js';
 
 /**
  * The errata list (ARCHITECTURE §8.1): misprints the proofreader notes while reading, each with its printed page
@@ -22,8 +20,6 @@ export interface Erratum extends ErratumLocation {
   href: string;
   /** The printed page label (`30`, `xxviii`); empty when it is not known. */
   page: string;
-  /** The page anchor the page came from, for a link in the exported list. */
-  pageAnchor?: { href: string; id: string };
   /** The text as it stands in the book. */
   original: string;
   /**
@@ -171,8 +167,6 @@ export function sanitizeErratum(x: unknown): Erratum | null {
     createdAt: str(x.createdAt) ? x.createdAt : now,
     updatedAt: str(x.updatedAt) ? x.updatedAt : str(x.createdAt) ? x.createdAt : now,
   };
-  const pa = x.pageAnchor;
-  if (isObject(pa) && str(pa.href) && str(pa.id) && pa.id !== '') e.pageAnchor = { href: pa.href, id: pa.id };
   return e;
 }
 
@@ -204,26 +198,15 @@ export function sortErrata(list: readonly Erratum[], documents: readonly string[
   );
 }
 
-// ------------------------------------------------------------------ export
+// ------------------------------------------------------------------ copying
 
-/** Words the exported list needs, in the language the person chose (the core holds no UI text, §4.1). */
+/** Words the copied list needs, in the language the person chose (the core holds no UI text, §4.1). */
 export interface ErrataWords {
   /** `Page 30`. */
   page(label: string): string;
   /** The heading of a document's group: its TOC title or file name. */
   group(href: string): string;
 }
-
-/** Path of `target` relative to the folder of `from` (both relative to the EPUB root). */
-export function relativeHref(from: string, target: string): string {
-  const base = dirname(normalize(from)).split('/').filter(Boolean);
-  const parts = normalize(target).split('/');
-  let i = 0;
-  while (i < base.length && i < parts.length - 1 && base[i] === parts[i]) i++;
-  return [...base.slice(i).map(() => '..'), ...parts.slice(i)].join('/');
-}
-
-const escapeAttr = (s: string) => escapeText(s).replace(/"/g, '&quot;');
 
 /** Plain text, one entry per line, grouped by document: `Page 8: over past [granduer] ⇒ grandeur (note)`. */
 export function errataText(sorted: readonly Erratum[], words: ErrataWords): string {
@@ -242,32 +225,3 @@ export function errataText(sorted: readonly Erratum[], words: ErrataWords): stri
   return lines.join('\n');
 }
 
-/**
- * XHTML in the markup of the reference book's errata pages: a `div.errataGroup` per document, an
- * `li` per entry, the page linked to its anchor. Links are relative to `targetHref`, the document the list is
- * meant for (the first entry's document folder when not given).
- */
-export function errataXhtml(sorted: readonly Erratum[], words: ErrataWords, targetHref?: string): string {
-  const out: string[] = [];
-  let group: string | null = null;
-  const base = targetHref ?? sorted[0]?.href ?? '';
-  for (const e of sorted) {
-    if (e.href !== group) {
-      if (group !== null) out.push('  </ul>', '</div>');
-      group = e.href;
-      out.push('<div class="errataGroup">', `  <p class="errataHeader">${escapeText(words.group(e.href))}</p>`, '  <ul class="errataItem">');
-    }
-    let page = '';
-    if (e.page) {
-      const label = escapeText(words.page(e.page));
-      const link = e.pageAnchor ? `<a href="${escapeAttr(`${relativeHref(base, e.pageAnchor.href)}#${e.pageAnchor.id}`)}">${label}</a>` : label;
-      page = `<span class="errataPage">${link}: </span>`;
-    }
-    const before = escapeText(e.before);
-    const after = escapeText(e.after);
-    const note = e.note ? ` (<i>${escapeText(e.note)}</i>)` : '';
-    out.push(`    <li>${page}${before}<b>${escapeText(e.original)}</b>${after} ⇒ ${escapeText(e.correction)}${note}</li>`);
-  }
-  if (group !== null) out.push('  </ul>', '</div>');
-  return out.join('\n');
-}
