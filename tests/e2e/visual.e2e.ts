@@ -312,6 +312,34 @@ describe('Phase 4 visual editor (E2E)', () => {
     });
   });
 
+  test('text and source sizes are separate: Ctrl+wheel over a pane, keys follow the focus', async () => {
+    const scaleOf = (sel: string, prop: string) => page.$eval(sel, (el, p) => (el as HTMLElement).style.getPropertyValue(p), prop);
+    const wheelOver = async (sel: string, deltaY: number) => {
+      const box = (await page.locator(sel).boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, deltaY);
+      await page.keyboard.up('Control');
+    };
+    await place('Dear dear Sir', 0);
+    await wheelOver('.source-pane', -100);
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.source-editor')!.style.getPropertyValue('--source-scale') === '1.1');
+    expect(await scaleOf('.visual', '--epub-scale')).toBe('1');
+    await wheelOver('.visual-pane', 100);
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.visual')!.style.getPropertyValue('--epub-scale') === '0.9');
+    expect(await scaleOf('.source-editor', '--source-scale')).toBe('1.1');
+    // The keys change the pane with the focus.
+    await page.click('.source-editor .cm-content');
+    await page.keyboard.press('Control+=');
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.source-editor')!.style.getPropertyValue('--source-scale') === '1.25');
+    expect(await scaleOf('.visual', '--epub-scale')).toBe('0.9');
+    await page.keyboard.press('Control+0');
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.source-editor')!.style.getPropertyValue('--source-scale') === '1');
+    await place('Dear dear Sir', 0);
+    await page.keyboard.press('Control+0');
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('.visual')!.style.getPropertyValue('--epub-scale') === '1');
+  });
+
   test('while the source has errors the text pane is read-only under a banner', async () => {
     const base = await saved();
     await page.evaluate(() => {

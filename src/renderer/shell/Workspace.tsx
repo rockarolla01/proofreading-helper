@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Transaction } from '@codemirror/state';
 import { calibrate, openDocument, pdfIndexOf, type NewTags, type PageAnchor, type PageMap } from '../../core/index.js';
 import type { PdfAction } from '../../shared/pdf.js';
-import { stepScale, DEFAULT_VIEW, type ViewSettings } from '../../shared/view.js';
+import { scalePatch, WHEEL_STEP_PX, type ScaleKey, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
 import { isSpread } from '../pdf/layout.js';
 import { PageMapDialog } from '../pdf/PageMapDialog.js';
@@ -238,13 +238,13 @@ export function Workspace({
           patch = { layout: v.layout === 'single' ? 'multi' : 'single' };
           break;
         case 'scaleUp':
-          patch = { epubScale: stepScale(v.epubScale, 1) };
+          patch = scalePatch(v, focusedScale(), 1);
           break;
         case 'scaleDown':
-          patch = { epubScale: stepScale(v.epubScale, -1) };
+          patch = scalePatch(v, focusedScale(), -1);
           break;
         case 'scaleReset':
-          patch = { epubScale: DEFAULT_VIEW.epubScale };
+          patch = scalePatch(v, focusedScale(), 0);
           break;
         case 'toggleInvisibles':
           patch = { showInvisibles: !v.showInvisibles };
@@ -256,6 +256,37 @@ export function Workspace({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // View → Larger / Smaller / Actual text size: the menu keeps the focus where it was.
+  useEffect(
+    () =>
+      api.on('command', (c) => {
+        if (c.type === 'scale') void api.setViewSettings(scalePatch(viewRef.current, focusedScale(), c.step));
+      }),
+    [],
+  );
+
+  // Ctrl+wheel over the text or the source pane changes that pane's size (the PDF pane zooms on its own, §9).
+  // Small trackpad deltas add up to whole steps; a pause or a turn of direction starts over.
+  useEffect(() => {
+    let acc = 0;
+    let last = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+      const key = wheelScale(e.target);
+      if (!key) return;
+      e.preventDefault();
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      if (e.timeStamp - last > 400 || Math.sign(dy) !== Math.sign(acc)) acc = 0;
+      last = e.timeStamp;
+      acc += dy;
+      if (Math.abs(acc) < WHEEL_STEP_PX) return;
+      acc = 0;
+      void api.setViewSettings(scalePatch(viewRef.current, key, dy < 0 ? 1 : -1));
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
   }, []);
 
   /** Caret linking source → text (§8): highlight the paragraph in both panes, scroll the text pane to it. */
@@ -318,7 +349,7 @@ export function Workspace({
         </section>
         <section className="pane-body source-pane" aria-label={i18n.t('pane.source')}>
           {pane((d) => (
-            <SourceEditor session={session} doc={d} onCaret={onSourceCaret} />
+            <SourceEditor session={session} doc={d} scale={view.sourceScale} onCaret={onSourceCaret} />
           ))}
         </section>
       </PaneLayout>
@@ -397,6 +428,19 @@ function SaveState({ doc }: { doc: SessionDoc }) {
   }
 }
 
+/** The size Ctrl+= / − / 0 and the View menu change: the source pane's while it has the focus, else the text pane's. */
+function focusedScale(): ScaleKey {
+  return document.activeElement?.closest('.source-pane') ? 'sourceScale' : 'epubScale';
+}
+
+/** The size Ctrl+wheel over `target` changes, or `null` outside the text and source panes. */
+function wheelScale(target: EventTarget | null): ScaleKey | null {
+  if (!(target instanceof Element)) return null;
+  if (target.closest('.source-pane')) return 'sourceScale';
+  if (target.closest('.visual-pane')) return 'epubScale';
+  return null;
+}
+
 function StatusBar({
   href,
   doc,
@@ -418,6 +462,7 @@ function StatusBar({
   if (marks?.bold !== undefined) items.push(i18n.t(marks.bold ? 'status.pending.boldOn' : 'status.pending.boldOff'));
   if (view.layout === 'single') items.push(i18n.t('status.singleLine'));
   if (view.epubScale !== 1) items.push(i18n.t('status.scale', { percent: Math.round(view.epubScale * 100) }));
+  if (view.sourceScale !== 1) items.push(i18n.t('status.sourceScale', { percent: Math.round(view.sourceScale * 100) }));
   let first: Diagnostic | undefined;
   if (doc) {
     const p = doc.parsed;

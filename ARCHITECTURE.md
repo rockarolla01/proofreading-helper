@@ -382,7 +382,7 @@ reports an external change instead of overwriting it.
 
 `%APPDATA%\EpubProofreader\`:
 - `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
-  id, recent projects, UI language (§4.1), global view settings `view: { epubScale, layout: 'multi' | 'single',
+  id, recent projects, UI language (§4.1), global view settings `view: { epubScale, sourceScale, layout: 'multi' | 'single',
   showInvisibles, blockLabels, linkToSource, linkToVisual, pdfStep, readingGuide, followCaret }`
   (`src/shared/view.ts`). Main owns them (the View menu
   shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`. Global settings

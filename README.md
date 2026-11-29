@@ -41,7 +41,8 @@ Keys in the text pane:
 | Backspace / Delete next to a marker | Select the marker; again to delete it (page anchors and `id` anchors only in the source) |
 | Ctrl+↑ / Ctrl+↓ | Previous / next paragraph |
 | Ctrl+L | Single-line / multi-line paragraphs |
-| Ctrl+= / Ctrl+- / Ctrl+0 | Larger / smaller / normal text |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Larger / smaller / normal text in the pane with the focus (text or source) |
+| Ctrl+wheel | Larger / smaller text in the pane under the mouse (text, source; zooms the PDF) |
 | Ctrl+Shift+8 | Show invisible characters (NBSP, soft hyphen, zero-width) |
 | Ctrl+PgUp / Ctrl+PgDn | Previous / next document |
 

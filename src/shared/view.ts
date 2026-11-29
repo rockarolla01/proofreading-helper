@@ -10,6 +10,8 @@ export type LayoutMode = 'multi' | 'single';
 export interface ViewSettings {
   /** Display scale of the text pane (CSS `font-size` only; book files are never touched). 1 = 100 %. */
   epubScale: number;
+  /** Display scale of the source pane, on its own (a code view and a reading view want different sizes). */
+  sourceScale: number;
   /** Multi-line (normal wrapping) or single-line (each paragraph on one line, scrolled horizontally). */
   layout: LayoutMode;
   /** Draw NBSP, soft hyphens and zero-width characters as visible marks. */
@@ -30,6 +32,7 @@ export interface ViewSettings {
 
 export const DEFAULT_VIEW: ViewSettings = {
   epubScale: 1,
+  sourceScale: 1,
   layout: 'multi',
   showInvisibles: false,
   blockLabels: false,
@@ -48,6 +51,21 @@ export function stepScale(current: number, direction: 1 | -1): number {
   return [...EPUB_SCALES].reverse().find((s) => s < current - 1e-6) ?? EPUB_SCALES[0];
 }
 
+/** The settings `stepScale` steps: the text pane's and the source pane's. */
+export type ScaleKey = 'epubScale' | 'sourceScale';
+
+const clampScale = (s: number) => Math.min(EPUB_SCALES[EPUB_SCALES.length - 1]!, Math.max(EPUB_SCALES[0], s));
+
+/** The change for one Larger (`1`) / Smaller (`-1`) / Actual size (`0`) step of `key`. */
+export function scalePatch(v: ViewSettings, key: ScaleKey, step: 1 | -1 | 0): Pick<ViewSettings, ScaleKey> {
+  const next = { epubScale: v.epubScale, sourceScale: v.sourceScale };
+  next[key] = step === 0 ? DEFAULT_VIEW[key] : stepScale(v[key], step);
+  return next;
+}
+
+/** Ctrl+wheel: one scale step per this many pixels of wheel movement (a mouse notch is about 100). */
+export const WHEEL_STEP_PX = 50;
+
 export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual' | 'readingGuide' | 'followCaret';
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -56,8 +74,10 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 export function sanitizeView(raw: unknown, base: ViewSettings = DEFAULT_VIEW): ViewSettings {
   const v = { ...base };
   if (!isObject(raw)) return v;
-  const s = raw.epubScale;
-  if (typeof s === 'number' && Number.isFinite(s)) v.epubScale = Math.min(EPUB_SCALES[EPUB_SCALES.length - 1]!, Math.max(EPUB_SCALES[0], s));
+  for (const k of ['epubScale', 'sourceScale'] as const) {
+    const s = raw[k];
+    if (typeof s === 'number' && Number.isFinite(s)) v[k] = clampScale(s);
+  }
   if (raw.layout === 'multi' || raw.layout === 'single') v.layout = raw.layout;
   const step = raw.pdfStep;
   if (typeof step === 'number' && Number.isFinite(step)) v.pdfStep = Math.min(MAX_STEP, Math.max(MIN_STEP, step));
