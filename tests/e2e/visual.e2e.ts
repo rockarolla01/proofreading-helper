@@ -281,6 +281,45 @@ describe('Phase 4 visual editor (E2E)', () => {
     expect(await page.$$('.source-editor .cm-current-block')).not.toHaveLength(0);
   });
 
+  test('the word at the caret is highlighted in both panes, from either pane; View turns it off', async () => {
+    const words = () =>
+      page.evaluate(() => {
+        const h = CSS.highlights.get('caret-word');
+        const parts: string[] = [];
+        h?.forEach((r) => parts.push(r.toString()));
+        const src = [...document.querySelectorAll('.source-editor .cm-caret-word')].map((e) => e.textContent).join('|');
+        return { text: h ? parts.join('|') : null, source: src };
+      });
+    const sourceCaret = (needle: string, into: number) =>
+      page.evaluate(
+        ([n, i]) => {
+          const v = document.querySelector<HTMLElement>('.source-editor')!.epwView!;
+          v.focus();
+          v.dispatch({ selection: { anchor: v.state.sliceDoc().indexOf(n as string) + (i as number) }, scrollIntoView: true });
+        },
+        [needle, into] as const,
+      );
+
+    await place('Through Mr. Daas', 3);
+    await expect.poll(words).toEqual({ text: 'Through', source: 'Through' });
+    // At the end of a word, before punctuation.
+    await place('Through Mr. Daas', 'Through Mr'.length);
+    await expect.poll(words).toEqual({ text: 'Mr', source: 'Mr' });
+
+    await sourceCaret('Very truly', 'Very tr'.length);
+    await expect.poll(words).toEqual({ text: 'truly', source: 'truly' });
+    // Inside a tag: no word.
+    await sourceCaret('<p', 1);
+    await expect.poll(words).toEqual({ text: null, source: '' });
+
+    await page.evaluate(() => window.epw.setViewSettings({ highlightWord: false }));
+    await place('Through Mr. Daas', 3);
+    await page.waitForTimeout(100);
+    expect(await words()).toEqual({ text: null, source: '' });
+    await page.evaluate(() => window.epw.setViewSettings({ highlightWord: true }));
+    await expect.poll(words).toEqual({ text: 'Through', source: 'Through' });
+  });
+
   test('Ctrl+↓ / Ctrl+↑ move between paragraphs', async () => {
     await place('Dear dear Sir', 0);
     await page.keyboard.press('Control+ArrowDown');

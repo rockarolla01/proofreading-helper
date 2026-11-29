@@ -1,5 +1,14 @@
 # Changelog
 
+## Word at the caret (2026-11-29)
+
+- **The word at the caret is highlighted in both panes**: put the caret on a word in the text and the same word is
+  highlighted there and in the source; put it on a word in the source and it is highlighted in the text too. Words
+  split by markup (`w<i>or</i>d`) and character references (`caf&#233;`) are found whole; a caret inside a tag
+  highlights nothing. *View → Highlight the word at the caret* switches it (on by default; kept in `app-state.json`,
+  `view.highlightWord`).
+- **Tests**: 312 unit tests (word finding), 37 E2E tests (1 new: both directions, inside a tag, the switch).
+
 ## Text and source size (2026-11-29)
 
 - **Ctrl+wheel** over the text pane or the source pane makes that pane's text larger or smaller (over the PDF it

@@ -56,6 +56,7 @@ export const ru = {
   'menu.view.blockLabels': 'Показывать &теги абзацев',
   'menu.view.linkToSource': 'Курсор текста &ведёт курсор в коде',
   'menu.view.linkToVisual': 'Курсор в коде показ&ывает абзац в тексте',
+  'menu.view.highlightWord': 'Подсвечивать &слово у курсора',
   'menu.view.reload': '&Перезагрузить окно',
   'menu.view.devTools': '&Инструменты разработчика',
   'menu.settings': '&Настройки',

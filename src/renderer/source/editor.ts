@@ -80,11 +80,35 @@ const currentBlockField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+/** The source of the word at the caret (§8): highlighted, mapped through edits. Empty clears it. */
+export const setCaretWord = StateEffect.define<readonly { from: number; to: number }[]>();
+
+const caretWordMark = Decoration.mark({ class: 'cm-caret-word' });
+
+const caretWordField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setCaretWord)) continue;
+      const len = tr.state.doc.length;
+      const marks = e.value
+        .map((r) => ({ from: Math.min(r.from, len), to: Math.min(r.to, len) }))
+        .filter((r) => r.to > r.from)
+        .map((r) => caretWordMark.range(r.from, r.to));
+      deco = Decoration.set(marks, true);
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 const theme = EditorView.theme({
   '&': { height: '100%', fontSize: 'var(--source-font-size, 13px)' },
   '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.45' },
   '.cm-cr': { display: 'none' },
   '.cm-current-block': { backgroundColor: 'rgba(255, 213, 79, 0.22)' },
+  '.cm-caret-word': { backgroundColor: 'rgba(66, 133, 244, 0.25)', borderRadius: '2px' },
 });
 
 export function editorExtensions(t: Translator): Extension[] {
@@ -105,6 +129,7 @@ export function editorExtensions(t: Translator): Extension[] {
     highlightSelectionMatches(),
     lintGutter(),
     currentBlockField,
+    caretWordField,
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
     theme,
   ];

@@ -1,18 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Transaction } from '@codemirror/state';
-import { calibrate, openDocument, pdfIndexOf, type NewTags, type PageAnchor, type PageMap } from '../../core/index.js';
+import { calibrate, openDocument, pdfIndexOf, wordAtSource, wordSourceRanges, type NewTags, type PageAnchor, type PageMap } from '../../core/index.js';
 import type { PdfAction } from '../../shared/pdf.js';
 import { scalePatch, WHEEL_STEP_PX, type ScaleKey, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
 import { isSpread } from '../pdf/layout.js';
 import { PageMapDialog } from '../pdf/PageMapDialog.js';
 import { PdfPane, type PdfController } from '../pdf/PdfPane.js';
-import { setCurrentBlock } from '../source/editor.js';
+import { setCaretWord, setCurrentBlock } from '../source/editor.js';
 import type { VisualEditor, VisualStatus } from '../visual/editor.js';
 import { matchPdfKey, matchShortcut } from '../visual/keys.js';
 import type { Diagnostic } from '../../core/types.js';
 import type { AppError, DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
-import { isDirty, saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
+import { contentOf, isDirty, saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
 import { SourceEditor } from '../source/SourceEditor.js';
 import { VisualView } from '../visual/VisualView.js';
 import { api, GLYPH, logError } from './api.js';
@@ -161,9 +161,35 @@ export function Workspace({
     notify(i18n.t(perSheet === 2 ? 'pdf.notice.calibratedSpread' : 'pdf.notice.calibrated', { label: a.label, page: page + 1 }));
   };
 
+  /** A word is highlighted in the document shown. */
+  const wordShown = useRef(false);
+  /** Some document's source may still hold a word highlight (the setting was on). */
+  const wordsLeft = useRef(false);
+
+  /**
+   * Highlight the word at a source offset (the caret of either pane) in both panes, or nothing (§8). While the
+   * text pane's parse lags behind the source, the highlights stay as they are (the source's is mapped through
+   * the edits) until the new parse is shown.
+   */
+  const showWord = (offset: number | null) => {
+    const ed = editor.current;
+    const d = session.get(href);
+    if (!ed || !d) return;
+    const on = viewRef.current.highlightWord && offset !== null;
+    if (!on && !wordShown.current) return; // nothing to clear: no transaction on every caret move while off
+    const proj = ed.projection;
+    const source = ed.source;
+    if (on && (!proj || source === null || source.length !== d.state.doc.length || source !== contentOf(d))) return;
+    const w = on && proj ? wordAtSource(proj, offset) : null;
+    wordShown.current = w !== null;
+    ed.showWord(w && { blockIndex: w.block.index, start: w.start, end: w.end });
+    session.dispatch(href, { effects: setCaretWord.of(w ? wordSourceRanges(w) : []), annotations: Transaction.addToHistory.of(false) });
+  };
+
   /** The caret moved in either pane: remember it; in follow mode, show its page when it crosses an anchor. */
   const onCaret = (offset: number) => {
     caret.current = { href, offset };
+    showWord(offset);
     if (!view.followCaret) {
       followed.current = null;
       return;
@@ -298,6 +324,27 @@ export function Workspace({
     if (block) session.dispatch(href, { effects: setCurrentBlock.of(block.range), annotations: Transaction.addToHistory.of(false) });
   };
 
+  // View → Highlight the word at the caret switched: show or clear the word at the last caret.
+  const showWordRef = useRef(showWord);
+  useLayoutEffect(() => {
+    showWordRef.current = showWord;
+  });
+  const highlightWord = view.highlightWord;
+  useEffect(() => {
+    if (highlightWord) {
+      wordsLeft.current = true;
+      const c = caret.current;
+      showWordRef.current(c?.href === href ? c.offset : null);
+      return;
+    }
+    if (!wordsLeft.current) return;
+    // Off: every open document's source loses its word, not only the one shown.
+    wordsLeft.current = false;
+    editor.current?.showWord(null);
+    wordShown.current = false;
+    for (const d of session.documents) session.dispatch(d.href, { effects: setCaretWord.of([]), annotations: Transaction.addToHistory.of(false) });
+  }, [highlightWord, href, session]);
+
   const doc = load?.href === href && !load.error ? session.get(href) : undefined;
   const error = load?.href === href ? load.error : undefined;
 
@@ -344,6 +391,10 @@ export function Workspace({
               onNotice={notify}
               onStatus={setVisual}
               onCaret={(offset) => onCaret(offset)}
+              onShown={() => {
+                const c = caret.current;
+                showWord(c?.href === href ? c.offset : null);
+              }}
             />
           ))}
         </section>

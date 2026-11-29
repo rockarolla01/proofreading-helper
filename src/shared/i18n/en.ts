@@ -60,6 +60,7 @@ export const en = {
   'menu.view.blockLabels': 'Show paragraph &tags',
   'menu.view.linkToSource': 'Te&xt caret moves the source caret',
   'menu.view.linkToVisual': 'Source caret s&hows the paragraph in the text',
+  'menu.view.highlightWord': 'Highlight the &word at the caret',
   'menu.view.reload': '&Reload window',
   'menu.view.devTools': '&Developer tools',
   'menu.settings': '&Settings',

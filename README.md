@@ -58,7 +58,8 @@ Shortcuts work with any keyboard layout (Ctrl+Z is the same key with the Russian
   `<strong>` (stored with the project, `<i>` / `<b>` for a new one). Existing `<i>`, `<em>`, `<b>` and `<strong>`
   all count as italic or bold either way, so Ctrl+I still removes an `<em>`.
 - **Language**. *View* also has paragraph
-tags in the margin and the two caret-linking switches (text caret → source, source caret → text).
+tags in the margin, the two caret-linking switches (text caret → source, source caret → text) and *Highlight the
+word at the caret*: the word under the caret of either pane is highlighted in both the text and the source.
 
 State, logs, backups (`backups\<project>\originals`, `history`, `copies`) and the recovery journal live in
 `%APPDATA%\EpubProofreader\`. The only files written into the EPUB folder are the XHTML documents you edit (through
