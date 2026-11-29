@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { menuTemplate, type MenuHandlers } from '../../src/main/menu.js';
 import { createTranslator, PSEUDO_LOCALE } from '../../src/shared/i18n/index.js';
+import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SETTINGS } from '../../src/shared/settings.js';
 import { DEFAULT_VIEW } from '../../src/shared/view.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -48,6 +49,8 @@ describe('native menu', () => {
         recent: [{ id: 'a', name: 'R&D letters', pdfPath: '', epubRoot: '', openedAt: '' }],
         language: { setting: 'system', locale: PSEUDO_LOCALE, available: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Русский' }] },
         view: DEFAULT_VIEW,
+        settings: DEFAULT_SETTINGS,
+        projectSettings: DEFAULT_PROJECT_SETTINGS,
       },
       noop,
     );
@@ -59,7 +62,7 @@ describe('native menu', () => {
 
   test('without a project, project commands are disabled; no recent → a disabled note', () => {
     const items = menuTemplate(
-      { t: createTranslator('en'), dev: false, hasProject: false, recent: [], language: { setting: 'en', locale: 'en', available: [] }, view: DEFAULT_VIEW },
+      { t: createTranslator('en'), dev: false, hasProject: false, recent: [], language: { setting: 'en', locale: 'en', available: [] }, view: DEFAULT_VIEW, settings: DEFAULT_SETTINGS, projectSettings: null },
       noop,
     );
     const file = items[0]!.submenu as Electron.MenuItemConstructorOptions[];
@@ -70,5 +73,49 @@ describe('native menu', () => {
     });
     // Developer items only in development builds.
     expect(labels(items)).not.toContain('&Developer tools');
+    // Project settings need a project; global ones don't.
+    const settings = items.find((i) => i.label === '&Settings')!.submenu as Electron.MenuItemConstructorOptions[];
+    expect(settings.find((i) => i.label === 'Save &automatically')!.enabled).not.toBe(false);
+    expect(settings.find((i) => i.label === '&Italic (Ctrl+I) in this project')!.enabled).toBe(false);
+  });
+
+  test('Settings: autosave check mark, the project’s tags as radio items; clicks ask for exactly that change', () => {
+    const calls: unknown[] = [];
+    const h = new Proxy({}, { get: (_t, name) => (arg: unknown) => calls.push([name, arg]) }) as MenuHandlers;
+    const items = menuTemplate(
+      {
+        t: createTranslator('en'),
+        dev: false,
+        hasProject: true,
+        recent: [],
+        language: { setting: 'en', locale: 'en', available: [] },
+        view: DEFAULT_VIEW,
+        settings: { autosave: false },
+        projectSettings: { newTags: { italic: 'em', bold: 'b' } },
+      },
+      h,
+    );
+    const settings = items.find((i) => i.label === '&Settings')!.submenu as Electron.MenuItemConstructorOptions[];
+    const autosave = settings.find((i) => i.label === 'Save &automatically')!;
+    expect(autosave).toMatchObject({ type: 'checkbox', checked: false });
+    const italic = settings.find((i) => i.label === '&Italic (Ctrl+I) in this project')!.submenu as Electron.MenuItemConstructorOptions[];
+    const bold = settings.find((i) => i.label === '&Bold (Ctrl+B) in this project')!.submenu as Electron.MenuItemConstructorOptions[];
+    expect(italic.map((i) => [i.label, i.checked])).toEqual([['<i>', false], ['<em>', true]]);
+    expect(bold.map((i) => [i.label, i.checked])).toEqual([['<b>', true], ['<strong>', false]]);
+    const click = (i: Electron.MenuItemConstructorOptions) => (i.click as () => void)();
+    click(autosave);
+    click(italic[0]!);
+    click(bold[1]!);
+    expect(calls).toEqual([
+      ['setSettings', { autosave: true }],
+      ['setProjectSettings', { newTags: { italic: 'i' } }],
+      ['setProjectSettings', { newTags: { bold: 'strong' } }],
+    ]);
+    // Save and Save all are shown but handled in the renderer (layout-independent keys).
+    const file = items[0]!.submenu as Electron.MenuItemConstructorOptions[];
+    expect(file.filter((i) => i.accelerator?.endsWith('S')).map((i) => [i.accelerator, i.registerAccelerator])).toEqual([
+      ['CommandOrControl+S', false],
+      ['CommandOrControl+Shift+S', false],
+    ]);
   });
 });

@@ -227,6 +227,49 @@ describe('session', () => {
     expect(main.journal.size).toBe(0);
   });
 
+  test('autosave off: nothing is written until an explicit save; drafts are still snapshotted', async () => {
+    session.setAutosave(false);
+    const d = await open(A);
+    type(A, 'one', 'two');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(main.saves).toEqual([]);
+    expect(saveStatus(d).kind).toBe('unsaved');
+    expect(main.journal.get(A)?.content).toBe(valid('two')); // crash safety is unchanged
+    // Leaving the document keeps the draft in memory and doesn't write it.
+    await session.leave(A);
+    expect(main.saves).toEqual([]);
+    // Ctrl+S writes it.
+    await session.save(A);
+    expect(main.disk.get(A)!.content).toBe(valid('two'));
+    expect(saveStatus(d).kind).toBe('saved');
+  });
+
+  test('autosave off: settle saves nothing and reports every draft; canSave tells the valid ones; saveAll writes them', async () => {
+    session.setAutosave(false);
+    await open(A);
+    await open(B);
+    type(A, 'one', 'two');
+    type(B, '</p>', '</q>');
+    expect(await session.settle()).toEqual([A, B]);
+    expect(main.saves).toEqual([]);
+    expect([session.canSave(A), session.canSave(B)]).toEqual([true, false]);
+    await session.saveAll();
+    expect(main.disk.get(A)!.content).toBe(valid('two'));
+    expect(await session.settle()).toEqual([B]);
+  });
+
+  test('turning autosave off cancels a scheduled save; turning it on saves what is waiting', async () => {
+    await open(A);
+    type(A, 'one', 'two');
+    await vi.advanceTimersByTimeAsync(1000);
+    session.setAutosave(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(main.saves).toEqual([]);
+    session.setAutosave(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(main.disk.get(A)!.content).toBe(valid('two'));
+  });
+
   test('restore: the draft is dirty and autosaves; a changed disk file gives a conflict instead', async () => {
     const draft = valid('restored');
     const d = session.restore({ href: A, content: draft, bom: false, baseHash: hash(valid('one')), savedAt: '', disk: { content: valid('one'), hash: hash(valid('one')) } });

@@ -79,6 +79,14 @@ const ITALIC = new Set(['i', 'em']);
 const BOLD = new Set(['b', 'strong']);
 export type Mark = 'italic' | 'bold';
 
+/** The element a new italic or bold wrapper gets (§7.3); a project setting. Removal recognises both of each pair. */
+export interface NewTags {
+  italic: 'i' | 'em';
+  bold: 'b' | 'strong';
+}
+
+export const DEFAULT_NEW_TAGS: NewTags = { italic: 'i', bold: 'b' };
+
 export function markTags(mark: Mark): Set<string> {
   return mark === 'italic' ? ITALIC : BOLD;
 }

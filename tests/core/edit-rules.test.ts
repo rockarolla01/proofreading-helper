@@ -11,6 +11,7 @@ import {
   pastePlainText,
   splitBlock,
   toggleFormat,
+  type NewTags,
 } from '../../src/core/index.js';
 import { appliedBody, caret, caretAtOffset, caretText, ctxBody, next, select, selectRange } from '../helpers.js';
 
@@ -103,6 +104,13 @@ describe('§7.1 insertion point at a boundary', () => {
     const res = insertText(ctx, caret(ctx, 0, 'a '), 'new', { marks: { italic: true } });
     expect(appliedBody(ctx, res)).toBe('<p>a <i>new</i>b</p>');
     expect(caretText(ctx, res)).toBe('a new|b');
+  });
+
+  test('rule 6: a pending mark uses the configured element (<em>, <strong>)', () => {
+    const ctx = ctxBody('<p>a b</p>');
+    const tags = { italic: 'em', bold: 'strong' } as const;
+    const res = insertText(ctx, caret(ctx, 0, 'a '), 'new', { marks: { italic: true, bold: true }, tags });
+    expect(appliedBody(ctx, res)).toBe('<p>a <strong><em>new</em></strong>b</p>');
   });
 
   test('rule 6: pending "not bold" splits the insertion out of the bold element', () => {
@@ -254,10 +262,11 @@ describe('§7.2 deletion', () => {
 });
 
 describe('§7.3 bold / italic toggle on a selection', () => {
-  const toggle = (body: string, text: string, mark: 'italic' | 'bold' = 'italic') => {
+  const toggle = (body: string, text: string, mark: 'italic' | 'bold' = 'italic', tags?: NewTags) => {
     const ctx = ctxBody(body);
-    return appliedBody(ctx, toggleFormat(ctx, select(ctx, 0, text), mark));
+    return appliedBody(ctx, toggleFormat(ctx, select(ctx, 0, text), mark, tags));
   };
+  const EM_STRONG: NewTags = { italic: 'em', bold: 'strong' };
 
   test('add: wraps the selection in <i>', () => {
     expect(toggle('<p>a word b</p>', 'word')).toBe('<p>a <i>word</i> b</p>');
@@ -286,6 +295,14 @@ describe('§7.3 bold / italic toggle on a selection', () => {
 
   test('add bold uses <b>', () => {
     expect(toggle('<p>a word b</p>', 'word', 'bold')).toBe('<p>a <b>word</b> b</p>');
+  });
+
+  test('add: new wrappers use the configured element (project setting <em> / <strong>)', () => {
+    expect(toggle('<p>a word b</p>', 'word', 'italic', EM_STRONG)).toBe('<p>a <em>word</em> b</p>');
+    expect(toggle('<p>a word b</p>', 'word', 'bold', EM_STRONG)).toBe('<p>a <strong>word</strong> b</p>');
+    // Existing <i> still counts as italic: not wrapped again, and removed as before.
+    expect(toggle('<p>a <i>b</i> c</p>', 'a b c', 'italic', EM_STRONG)).toBe('<p><em>a</em> <i>b</i> <em>c</em></p>');
+    expect(toggle('<p>a <i>word</i> b</p>', 'word', 'italic', EM_STRONG)).toBe('<p>a word b</p>');
   });
 
   test('remove: whole element content → unwrap', () => {

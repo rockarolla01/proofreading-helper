@@ -3,6 +3,7 @@ import { Transaction, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { OpenDocument } from '../../core/document.js';
+import type { NewTags } from '../../core/index.js';
 import type { ViewSettings } from '../../shared/view.js';
 import { contentOf, type Session, type SessionDoc } from '../session/session.js';
 import { useI18n } from '../shell/i18n.js';
@@ -30,6 +31,7 @@ export function VisualView({
   session,
   doc,
   view,
+  tags,
   editorRef,
   onNotice,
   onStatus,
@@ -38,6 +40,8 @@ export function VisualView({
   session: Session;
   doc: SessionDoc;
   view: ViewSettings;
+  /** The elements Ctrl+I / Ctrl+B insert (project setting). */
+  tags: NewTags;
   /** For menu commands and caret linking from the source pane. */
   editorRef: RefObject<VisualEditor | null>;
   onNotice: (text: string) => void;
@@ -111,6 +115,10 @@ export function VisualView({
   useLayoutEffect(() => {
     editorRef.current?.setView(view);
   }, [view, editorRef]);
+
+  useLayoutEffect(() => {
+    editorRef.current?.setTags(tags);
+  }, [tags, editorRef]);
 
   useLayoutEffect(() => {
     box.current?.parentElement?.scrollTo(0, 0);

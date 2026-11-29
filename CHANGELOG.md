@@ -1,5 +1,20 @@
 # Changelog
 
+## Settings (2026-11-29)
+
+A new *Settings* menu; the settings are kept between sessions.
+
+- **Save automatically** (global, on by default). Off: only Ctrl+S, Ctrl+Shift+S (*File → Save all*, new) and *Save*
+  in the close dialog write into the EPUB. Documents with unsaved changes are marked `*` in the document list and the
+  window title, keep their drafts across document switches, and closing asks *Save / Keep for the next session /
+  Discard / Cancel*. The recovery journal runs as before.
+- **Italic / bold element, per project**: Ctrl+I inserts `<i>` or `<em>`, Ctrl+B `<b>` or `<strong>` (on a selection
+  and as a pending mark). Existing elements of either kind are recognised as before.
+- **Language** moved from *View* to *Settings*.
+- Ctrl+S is now matched layout-independently in the renderer, like the other editing shortcuts.
+- **Tests**: 302 unit tests, 35 E2E tests (3 new: autosave off with the `*` marks, switching documents, Ctrl+S with the
+  Russian layout and the close dialog; the project's elements through the menu).
+
 ## Phase 5 — PDF viewer (2026-11-28)
 
 The top pane shows the scanned PDF, and it can be driven from the keyboard while you keep typing in the text.

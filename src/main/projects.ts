@@ -1,6 +1,7 @@
 import { sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
 import type { LoadedDocument, NewProjectInput, OpenedProject, PdfOpened, PdfReadStats, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
 import { sanitizePdfView } from '../shared/pdf.js';
+import { patchProjectSettings, type ProjectSettings } from '../shared/settings.js';
 import { fail, openBook, readDocument, validateNewProject, type Book } from './book.js';
 import { EpubFiles, type EpubFilesOptions } from './epub-fs.js';
 import { INITIAL_RANGE, PdfFile } from './pdf-file.js';
@@ -144,6 +145,16 @@ export class ProjectService {
     return structuredClone(c.file.pageMap);
   }
 
+  /** Change the open project's settings; returns them as stored (`null`: no project open). */
+  setSettings(patch: unknown): ProjectSettings | null {
+    const c = this.current;
+    if (!c) return null;
+    c.file.settings = patchProjectSettings(c.file.settings, patch);
+    this.store.writeProject(c.file);
+    this.log.info(`project settings: ${JSON.stringify(c.file.settings)}`);
+    return structuredClone(c.file.settings);
+  }
+
   async save(req: SaveRequest): Promise<Result<SaveOutcome>> {
     const f = this.filesOf(req.projectId);
     if (!f) return fail('project/no-project');
@@ -188,6 +199,7 @@ export class ProjectService {
       currentHref,
       pdfView: structuredClone(file.pdfView),
       pageMap: structuredClone(file.pageMap),
+      settings: structuredClone(file.settings),
     };
     if (book.pkg.title !== undefined) opened.bookTitle = book.pkg.title;
     return { ok: true, value: opened };

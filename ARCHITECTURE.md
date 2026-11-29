@@ -202,7 +202,7 @@ No code, IPC or architecture change is needed. The first languages are **English
   checks that every catalog has an entry for each of them.
 - **Glyph-only labels** (`◀`, `×`) are not language text; they are named constants (`GLYPH`) and always carry a
   translated `aria-label`.
-- **Language setting**: `uiLanguage: 'system' | <locale>` in `app-state.json`. `'system'` picks the best available
+- **Language setting** (Settings → Language): `uiLanguage: 'system' | <locale>` in `app-state.json`. `'system'` picks the best available
   catalog from the OS preferred languages, otherwise English. Changing it takes effect **without a restart**: the
   renderer re-renders through a React context, and main rebuilds the menu and window title.
 - **Not localized**:
@@ -309,6 +309,14 @@ rejected and logged. The PDF is opened with `fs.open(path, 'r')` only. It is nev
 Triggered by: 1.5 s after the last change (debounce), switching document, closing the window/app, explicit Ctrl+S.
 Skipped when the buffer is invalid or equals the last saved content.
 
+**Autosave can be switched off** (Settings → Save automatically, a global setting, §6.5; D30). Then only explicit
+saves write into the EPUB: Ctrl+S (the shown document), Ctrl+Shift+S *Save all*, and *Save* in the close dialog
+(§6.4). Nothing is written 1.5 s after a change or on a document switch: the draft stays in memory. A document whose
+content differs from the file is marked `*` in the document list and, when it is the one shown, at the start of the
+window title. The recovery journal (§6.4) runs either way. Switching autosave on saves every waiting draft at once.
+Ctrl+S and Ctrl+Shift+S are matched in the renderer like the editing shortcuts (§3.3, D25); the File menu only
+shows them.
+
 1. Renderer sends `{href, content, expectedHash}`. `expectedHash` is the SHA-256 of the bytes on disk when loaded or
    last saved.
 2. Main: write guard check (§6.1).
@@ -356,6 +364,10 @@ a diff preview against disk.
 Closing the app while some document holds an **invalid** draft: the dialog asks *keep the draft for the next session /
 discard it / cancel close*. An invalid draft is never written into the EPUB.
 
+With autosave off, closing (or switching the project) with drafts that could be saved asks *Save / Keep for the next
+session / Discard / Cancel*. *Save* saves every draft; if some still can't be written (XML errors, a failed save, an
+unresolved external change), the usual keep / discard / cancel dialog follows for those.
+
 How closing works (D20): the window's `close` (and `before-quit`) is held by main, which sends `closeRequested` to the
 renderer. The renderer saves every valid draft, writes snapshots of the rest, and if some drafts are still not in
 the EPUB (invalid, a failed save, or an unresolved external change) it asks main to show the native
@@ -373,16 +385,24 @@ reports an external change instead of overwriting it.
   id, recent projects, UI language (§4.1), global view settings `view: { epubScale, layout: 'multi' | 'single',
   showInvisibles, blockLabels, linkToSource, linkToVisual, pdfStep, readingGuide, followCaret }`
   (`src/shared/view.ts`). Main owns them (the View menu
-  shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`.
+  shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`. Global settings
+  `settings: { autosave }` (`src/shared/settings.ts`), shown in the Settings menu, the same way: `setSettings` /
+  `settingsChanged`.
 - `projects\<id>.json`:
   ```ts
   { schemaVersion: 1, id, name, pdfPath, epubRoot,
     pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
+    settings: { newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' } },   // Settings menu, "in this project"
     pdfView:  { pageIndex, topFraction, leftFraction, zoom: number | 'fit-width' | 'fit-page' },
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],
     progress?: { [href]: number[] /* checked block indices */ } }
   ```
+- **Which settings are global and which belong to a project** (D31): a setting about how the person works
+  (autosave, UI language, view settings) is global; a setting about the book's markup conventions (the elements
+  Ctrl+I / Ctrl+B insert) is per project, since two books can follow different conventions. The project's settings
+  come with `OpenedProject.settings`; the renderer changes them with `setProjectSettings` and gets
+  `projectSettingsChanged`. A new project starts with `<i>` / `<b>`.
 - All of them are written with the same temp-and-rename routine, debounced 1 s. Each file carries a schema version so
   later migrations are possible.
 - Reading is forgiving: each field is checked on its own and an invalid one falls back to its default. A file that is
@@ -462,8 +482,10 @@ reference book with Ctrl+Backspace and retypes it key by key: the source comes b
 
 ### 7.3. Bold / italic toggle on a selection
 
-The selection must be within one block. "Italic" means `i` or `em`; "bold" means `b` or `strong`. New wrappers use
-`<i>`/`<b>` (the reference book's convention).
+The selection must be within one block. "Italic" means `i` or `em`; "bold" means `b` or `strong`. New wrappers
+(here and for pending marks, §7.1 rule 6) use the project's setting: `<i>` or `<em>`, `<b>` or `<strong>`, by default
+`<i>`/`<b>` (the reference book's convention). The core takes it as a parameter (`NewTags`); recognising and
+removing italic or bold doesn't depend on it.
 
 - **All selected text already italic → remove**:
   - selection covers the whole element's content → unwrap (remove the start and end tags, keep the content);
@@ -690,3 +712,5 @@ caret is kept by logical position.
 | D27 | PDF keys are handled on `window` in the capture phase, by physical key, never with AltGr | They must work while either editor has the focus, and CodeMirror binds Alt+↑/↓; AltGr arrives as Ctrl+Alt and types characters on many layouts (Phase 5). |
 | D28 | Pressing on the PDF (to pan) does not move the focus | The text keeps the focus, so proofreading continues from the keyboard; the PDF is controlled by its keys (Phase 5). |
 | D29 | Calibrating a single page among spreads also starts spreads again at the next page on the next sheet | In the reference scan pages scanned alone (99, 303) sit next to plates and spreads resume right after them; this halves the calibrations there, and a wrong guess is corrected by calibrating again (Phase 5, page-map check). |
+| D30 | Autosave can be switched off; then documents with unsaved changes are marked `*` and closing offers *Save* | Some people want to decide when the EPUB is written. The recovery journal still runs, so switching autosave off costs no crash safety (Settings). |
+| D31 | Global settings for how the person works, project settings for the book's markup conventions | Autosave and the language are personal; `<i>` vs `<em>` depends on the book, and a person may proofread books with different conventions (Settings). |

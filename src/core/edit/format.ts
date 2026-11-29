@@ -3,6 +3,7 @@ import { inlinePath } from '../projection/project.js';
 import type { Block, Unit } from '../projection/types.js';
 import { isAllXmlWhitespace, isXmlWhitespace, type XElement, type XNode } from '../xhtml/tree.js';
 import {
+  DEFAULT_NEW_TAGS,
   endTag,
   isResult,
   markTags,
@@ -15,6 +16,7 @@ import {
   type EditContext,
   type EditResult,
   type Mark,
+  type NewTags,
   type Selection,
 } from './common.js';
 
@@ -27,14 +29,17 @@ export function isMarked(block: Block, u: Unit, mark: Mark): boolean {
   return markElements(block, u, mark).length > 0;
 }
 
-/** Ctrl+I / Ctrl+B on a selection (§7.3). A collapsed selection is the editor's pending mark, not this. */
-export function toggleFormat(ctx: EditContext, sel: Selection, mark: Mark): EditResult {
+/**
+ * Ctrl+I / Ctrl+B on a selection (§7.3). A collapsed selection is the editor's pending mark, not this.
+ * `tags`: the element new wrappers get.
+ */
+export function toggleFormat(ctx: EditContext, sel: Selection, mark: Mark, tags: NewTags = DEFAULT_NEW_TAGS): EditResult {
   const r = resolveSelection(ctx, sel);
   if (isResult(r)) return r;
   const ro = requireEditable(r.block);
   if (ro) return ro;
   if (r.from === r.to) return refuse('edit/nothing-selected');
-  const res = toggleFormatRange(ctx, r.block, r.from, r.to, mark);
+  const res = toggleFormatRange(ctx, r.block, r.from, r.to, mark, tags);
   if (res.kind !== 'change') return res;
   const anchor = positionIn(ctx, r.block, sel.anchor.offset <= sel.head.offset ? r.from : r.to);
   const head = positionIn(ctx, r.block, sel.anchor.offset <= sel.head.offset ? r.to : r.from);
@@ -42,12 +47,12 @@ export function toggleFormat(ctx: EditContext, sel: Selection, mark: Mark): Edit
 }
 
 /** Toggle a mark on display range [a, b) of a block. The display text does not change. */
-export function toggleFormatRange(ctx: EditContext, block: Block, a: number, b: number, mark: Mark): EditResult {
+export function toggleFormatRange(ctx: EditContext, block: Block, a: number, b: number, mark: Mark, tags: NewTags = DEFAULT_NEW_TAGS): EditResult {
   const units = block.units.slice(a, b);
   const chars = units.filter((u) => u.kind === 'char');
   if (chars.length === 0) return refuse('edit/nothing-to-format');
   const allMarked = chars.every((u) => isMarked(block, u, mark));
-  const changes = allMarked ? removeMark(ctx, block, a, b, mark) : addMark(ctx, block, a, b, mark);
+  const changes = allMarked ? removeMark(ctx, block, a, b, mark) : addMark(ctx, block, a, b, mark, tags[mark]);
   if (!Array.isArray(changes)) return changes;
   const caret = positionIn(ctx, block, b);
   return { kind: 'change', changes, caret };
@@ -103,15 +108,15 @@ function openAll(src: string, path: readonly XElement[]): string {
 }
 
 /** Wrap each maximal run of selected sibling nodes that is not yet marked (§7.3, "add"). */
-function addMark(ctx: EditContext, block: Block, a: number, b: number, mark: Mark): ChangeSpec[] {
+function addMark(ctx: EditContext, block: Block, a: number, b: number, mark: Mark, tag: string): ChangeSpec[] {
   const tags = markTags(mark);
   // Spaces at the edges of the selection are not wrapped.
   while (a < b && block.units[a]!.kind === 'space') a++;
   while (b > a && block.units[b - 1]!.kind === 'space') b--;
   const S = block.units[a]!.from;
   const T = block.units[b - 1]!.to;
-  const open = mark === 'italic' ? '<i>' : '<b>';
-  const close = mark === 'italic' ? '</i>' : '</b>';
+  const open = `<${tag}>`;
+  const close = `</${tag}>`;
   const src = ctx.source;
   const changes: ChangeSpec[] = [];
 

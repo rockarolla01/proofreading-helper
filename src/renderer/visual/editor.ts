@@ -12,6 +12,7 @@ import {
   type EditContext,
   type EditResult,
   type LogicalPosition,
+  type NewTags,
   type OpenDocument,
   type Projection,
   type Selection,
@@ -69,6 +70,7 @@ export class VisualEditor {
   private ghost: HTMLElement | null = null;
   private selectedAtom: HTMLElement | null = null;
   private view: ViewSettings | null = null;
+  private tags: NewTags | undefined;
   private readonly cleanup: (() => void)[] = [];
 
   constructor(
@@ -162,6 +164,11 @@ export class VisualEditor {
    * View settings (§8): layout mode, display scale, invisibles, block labels. On a mode or scale change the
    * current block stays at the same height in the viewport.
    */
+  /** The elements Ctrl+I / Ctrl+B wrap new text in (the project's setting, §7.3). */
+  setTags(tags: NewTags): void {
+    this.tags = tags;
+  }
+
   setView(v: ViewSettings): void {
     const prev = this.view;
     this.view = v;
@@ -432,7 +439,7 @@ export class VisualEditor {
     if (!ctx) return;
     const sel = at ?? this.readSelection();
     if (!sel) return;
-    const out = plan(ctx, sel, intent, this.pending, confirmed);
+    const out = plan(ctx, sel, intent, this.pending, confirmed, this.tags);
     if (out.kind === 'pending') {
       this.setPending(out.pending);
       const caret = out.caret ?? (out.pending?.space ? out.pending.at : null);

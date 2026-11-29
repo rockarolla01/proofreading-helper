@@ -2,6 +2,7 @@ import { diffToChange, type Range } from '../types.js';
 import type { Unit } from '../projection/types.js';
 import { escapeText } from '../xhtml/escape.js';
 import {
+  DEFAULT_NEW_TAGS,
   apply,
   buildChanges,
   caretAt,
@@ -17,6 +18,7 @@ import {
   type EditContext,
   type EditResult,
   type Mark,
+  type NewTags,
   type Selection,
 } from './common.js';
 import { isMarked, toggleFormatRange } from './format.js';
@@ -24,6 +26,8 @@ import { isMarked, toggleFormatRange } from './format.js';
 export interface InsertOptions {
   /** Pending marks (§7.1 rule 6): true wraps the inserted text in the mark, false takes it out of the mark. */
   marks?: Partial<Record<Mark, boolean>>;
+  /** The element a pending mark wraps new text in (§7.3); default `i` / `b`. */
+  tags?: NewTags;
   /**
    * Where text typed at a collapsed caret right after a displayed space goes, when the caller knows better
    * than rule 2: a source offset within the whitespace collapsed into that space (§7.1 rule 2a). The visual
@@ -78,7 +82,7 @@ export function insertText(ctx: EditContext, sel: Selection, text: string, optio
     if (!inserted.some((u: Unit) => u.kind === 'char')) continue;
     const now = inserted.filter((u) => u.kind === 'char').every((u) => isMarked(b, u, mark));
     if (now === marks[mark]) continue;
-    const res = toggleFormatRange(cur, b, startOffset, caret.offset, mark);
+    const res = toggleFormatRange(cur, b, startOffset, caret.offset, mark, options.tags ?? DEFAULT_NEW_TAGS);
     if (res.kind !== 'change') return res;
     cur = contextAfter(cur, apply(cur, res.changes));
   }

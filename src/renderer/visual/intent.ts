@@ -1,4 +1,5 @@
 import {
+  DEFAULT_NEW_TAGS,
   applyChanges,
   deleteBackward,
   deleteForward,
@@ -17,6 +18,7 @@ import {
   type Granularity,
   type LogicalPosition,
   type Mark,
+  type NewTags,
   type Selection,
   type Unit,
 } from '../../core/index.js';
@@ -91,7 +93,8 @@ function neighbours(ctx: EditContext, pos: LogicalPosition): { block: Block; off
   return out;
 }
 
-export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn: Pending | null, confirmed = false): Outcome {
+/** `tags`: the elements new italic / bold wrappers get (a project setting, §7.3). */
+export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn: Pending | null, confirmed = false, tags: NewTags = DEFAULT_NEW_TAGS): Outcome {
   const pending = pendingAt(pendingIn, sel);
   switch (intent.type) {
     case 'insert':
@@ -112,7 +115,7 @@ export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn
         if (around.atEnd) {
           // A trailing space at the end of a block: hold it until text follows.
           if (head.length === 0) return { kind: 'pending', pending: { at: sel.head, marks, space: true } };
-          const result = run(ctx, sel, head, marks, insertAt);
+          const result = run(ctx, sel, head, marks, insertAt, tags);
           return { kind: 'edit', result, pending: result.kind === 'change' ? { at: result.caret, marks: {}, space: true } : pending };
         }
         if (around.right?.kind === 'space') {
@@ -125,7 +128,7 @@ export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn
           text = head;
         }
       }
-      const result = run(ctx, sel, text, marks, insertAt);
+      const result = run(ctx, sel, text, marks, insertAt, tags);
       return { kind: 'edit', result, pending: result.kind === 'change' ? null : pending };
     }
     case 'deleteBackward':
@@ -143,7 +146,7 @@ export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn
     case 'split':
       return { kind: 'edit', result: splitBlock(ctx, sel), pending: null };
     case 'toggle': {
-      if (!collapsed(sel)) return { kind: 'edit', result: toggleFormat(ctx, sel, intent.mark), pending: null };
+      if (!collapsed(sel)) return { kind: 'edit', result: toggleFormat(ctx, sel, intent.mark, tags), pending: null };
       const base: Pending = pending ?? { at: sel.head, marks: {}, space: false };
       const marks = { ...base.marks };
       if (marks[intent.mark] === undefined) marks[intent.mark] = !markedAt(ctx, sel.head, intent.mark);
@@ -156,8 +159,8 @@ export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn
 const isMultiParagraph = (text: string) => /\n[ \t]*\n/.test(text.replace(/\r\n?/g, '\n').trim());
 
 /** Typed or pasted text (plain text, §7.4; its line breaks are spaces by now). */
-function run(ctx: EditContext, sel: Selection, text: string, marks: Partial<Record<Mark, boolean>>, at: number | undefined): EditResult {
-  return insertText(ctx, sel, text, at === undefined ? { marks } : { marks, at });
+function run(ctx: EditContext, sel: Selection, text: string, marks: Partial<Record<Mark, boolean>>, at: number | undefined, tags: NewTags): EditResult {
+  return insertText(ctx, sel, text, at === undefined ? { marks, tags } : { marks, tags, at });
 }
 
 /**

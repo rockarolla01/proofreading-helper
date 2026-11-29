@@ -14,7 +14,7 @@ npm install
 ## Run the app
 
 ```sh
-npm run dev           # development: hot reload, View → Developer tools, the pseudo-locale in View → Language
+npm run dev           # development: hot reload, View → Developer tools, the pseudo-locale in Settings → Language
 npm run build         # build into out/
 npm start             # run the built app
 ```
@@ -45,7 +45,18 @@ Keys in the text pane:
 | Ctrl+Shift+8 | Show invisible characters (NBSP, soft hyphen, zero-width) |
 | Ctrl+PgUp / Ctrl+PgDn | Previous / next document |
 
-Shortcuts work with any keyboard layout (Ctrl+Z is the same key with the Russian layout). *View* also has paragraph
+Shortcuts work with any keyboard layout (Ctrl+Z is the same key with the Russian layout).
+
+*Settings* menu:
+
+- **Save automatically** (for all projects, on by default). Off: nothing is written into the EPUB until you press
+  Ctrl+S (this document) or Ctrl+Shift+S (*File → Save all*). Documents with unsaved changes are marked `*` in the
+  document list and in the window title; their drafts stay when you switch documents, and closing asks whether to
+  save them. The recovery journal still protects them against a crash.
+- **Italic (Ctrl+I) / Bold (Ctrl+B) in this project**: whether new italic text gets `<i>` or `<em>`, bold `<b>` or
+  `<strong>` (stored with the project, `<i>` / `<b>` for a new one). Existing `<i>`, `<em>`, `<b>` and `<strong>`
+  all count as italic or bold either way, so Ctrl+I still removes an `<em>`.
+- **Language**. *View* also has paragraph
 tags in the margin and the two caret-linking switches (text caret → source, source caret → text).
 
 State, logs, backups (`backups\<project>\originals`, `history`, `copies`) and the recovery journal live in

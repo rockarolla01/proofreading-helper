@@ -13,6 +13,7 @@ import { initLog } from './log.js';
 import { menuTemplate } from './menu.js';
 import { ProjectService } from './projects.js';
 import { sanitizePaneSizes, StateStore, type WindowBounds } from './store.js';
+import { sanitizeSettings, type AppSettings, type ProjectSettings } from '../shared/settings.js';
 import { DEFAULT_VIEW, sanitizeView, stepScale, type ViewSettings } from '../shared/view.js';
 
 const dev = !app.isPackaged;
@@ -30,6 +31,8 @@ const projects = new ProjectService(store, log);
 let win: BrowserWindow | null = null;
 let t: Translator = createTranslator('en');
 let currentHref: string | null = null;
+/** The document shown has unsaved changes (autosave off): the title starts with `*`. */
+let currentUnsaved = false;
 /** The renderer has saved what it could and allowed the window to close (§6.4). */
 let closeAllowed = false;
 /** Waiting for the renderer's answer to `closeRequested`. */
@@ -164,24 +167,32 @@ function allowClose(): void {
   win?.close();
 }
 
-async function askUnsavedDrafts(documents: string[]): Promise<UnsavedChoice> {
+async function askUnsavedDrafts(documents: string[], canSave: boolean): Promise<UnsavedChoice> {
   if (!win) return 'keep';
   // The person is deciding: no time-out while the dialog is open.
   clearTimeout(closeTimer);
   const shown = documents.slice(0, 15);
   const more = documents.length - shown.length;
-  const lines = [...shown, ...(more > 0 ? [t.t('dialog.unsaved.more', { count: more })] : []), '', t.t('dialog.unsaved.detail')];
+  const list = [...shown, ...(more > 0 ? [t.t('dialog.unsaved.more', { count: more })] : []), ''];
+  // With autosave off the drafts are usually just not saved yet: *Save* comes first.
+  const choices: UnsavedChoice[] = canSave ? ['save', 'keep', 'discard', 'cancel'] : ['keep', 'discard', 'cancel'];
+  const label: Record<UnsavedChoice, string> = {
+    save: t.t('dialog.unsaved.save'),
+    keep: t.t('dialog.unsaved.keep'),
+    discard: t.t('dialog.unsaved.discard'),
+    cancel: t.t('dialog.cancel'),
+  };
   const r = await dialog.showMessageBox(win, {
     type: 'warning',
     title: t.t('app.name'),
-    message: t.t('dialog.unsaved.message', { count: documents.length }),
-    detail: lines.join('\n'),
-    buttons: [t.t('dialog.unsaved.keep'), t.t('dialog.unsaved.discard'), t.t('dialog.cancel')],
+    message: canSave ? t.t('dialog.unsavedChanges.message', { count: documents.length }) : t.t('dialog.unsaved.message', { count: documents.length }),
+    detail: [...list, canSave ? t.t('dialog.unsavedChanges.detail') : t.t('dialog.unsaved.detail')].join('\n'),
+    buttons: choices.map((c) => label[c]),
     defaultId: 0,
-    cancelId: 2,
+    cancelId: choices.length - 1,
     noLink: true,
   });
-  const choice: UnsavedChoice = r.response === 0 ? 'keep' : r.response === 1 ? 'discard' : 'cancel';
+  const choice: UnsavedChoice = choices[r.response] ?? 'cancel';
   log.info(`unsaved drafts (${documents.length}): ${choice}`);
   if (closePending) {
     if (choice === 'cancel') closePending = false;
@@ -213,20 +224,31 @@ function updateTitle(): void {
   const app = t.t('app.name');
   const p = projects.project;
   const doc = currentHref ? projects.documentLabel(currentHref) : undefined;
-  win.setTitle(!p ? app : doc ? t.t('window.titleDocument', { document: doc, project: p.name, app }) : t.t('window.title', { project: p.name, app }));
+  const title = !p ? app : doc ? t.t('window.titleDocument', { document: doc, project: p.name, app }) : t.t('window.title', { project: p.name, app });
+  win.setTitle(p && currentUnsaved ? t.t('window.unsaved', { title }) : title);
 }
 
 // ---------------------------------------------------------------- menu
 
 async function rebuildMenu(): Promise<void> {
   const template = menuTemplate(
-    { t, dev, hasProject: projects.project !== null, recent: await store.recentProjects(), language: languageState(), view: store.state.view },
+    {
+      t,
+      dev,
+      hasProject: projects.project !== null,
+      recent: await store.recentProjects(),
+      language: languageState(),
+      view: store.state.view,
+      settings: store.state.settings,
+      projectSettings: projects.project?.settings ?? null,
+    },
     {
       newProject: () => send('command', { type: 'newProject' }),
       // Through the renderer, so it saves its drafts first.
       openRecent: (id) => send('command', { type: 'openProject', id }),
       closeProject: () => send('command', { type: 'closeProject' }),
       save: () => send('command', { type: 'save' }),
+      saveAll: () => send('command', { type: 'saveAll' }),
       nextDocument: () => send('command', { type: 'nextDocument' }),
       previousDocument: () => send('command', { type: 'previousDocument' }),
       command: (c) => send('command', c),
@@ -234,6 +256,8 @@ async function rebuildMenu(): Promise<void> {
       toggleLayout: () => void setView({ layout: store.state.view.layout === 'single' ? 'multi' : 'single' }),
       scale: (step) => void setView({ epubScale: step === 0 ? DEFAULT_VIEW.epubScale : stepScale(store.state.view.epubScale, step) }),
       setLanguage: (s) => void setLanguage(s),
+      setSettings: (patch) => void setSettings(patch),
+      setProjectSettings: (patch) => void setProjectSettings(patch),
       openLogs: () => void shell.openPath(log.dir),
       about: () => void showAbout(),
       quit: () => app.quit(),
@@ -262,6 +286,25 @@ async function setView(patch: Partial<ViewSettings>): Promise<ViewSettings> {
   return view;
 }
 
+/** Global settings: stored in app-state.json, shown in the Settings menu, sent to the renderer. */
+async function setSettings(patch: unknown): Promise<AppSettings> {
+  const settings = sanitizeSettings(patch, store.state.settings);
+  store.update((s) => (s.settings = settings));
+  log.info(`settings: ${JSON.stringify(settings)}`);
+  await rebuildMenu();
+  send('settingsChanged', settings);
+  return settings;
+}
+
+/** The open project's settings: stored in its project file. */
+async function setProjectSettings(patch: unknown): Promise<ProjectSettings | null> {
+  const settings = projects.setSettings(patch);
+  if (!settings) return null;
+  await rebuildMenu();
+  send('projectSettingsChanged', settings);
+  return settings;
+}
+
 async function setLanguage(setting: string): Promise<LanguageState> {
   store.update((s) => (s.uiLanguage = setting));
   const state = languageState();
@@ -285,12 +328,14 @@ async function openProject(id: string): Promise<Result<OpenedProject>> {
 async function closeProject(): Promise<void> {
   await projects.close();
   currentHref = null;
+  currentUnsaved = false;
   await rebuildMenu();
   updateTitle();
 }
 
 async function afterOpen(r: Result<OpenedProject>): Promise<Result<OpenedProject>> {
   currentHref = r.ok ? r.value.currentHref : null;
+  currentUnsaved = false;
   await rebuildMenu();
   updateTitle();
   send('recentChanged', await store.recentProjects());
@@ -323,6 +368,7 @@ function registerIpc(): void {
       language: languageState(),
       paneSizes: store.state.paneSizes,
       view: store.state.view,
+      settings: store.state.settings,
       recent: await store.recentProjects(),
       appVersion: app.getVersion(),
       dev,
@@ -396,6 +442,17 @@ function registerIpc(): void {
 
   handle('setViewSettings', (_e, patch) => setView(patch));
 
+  handle('setSettings', (_e, patch) => setSettings(patch));
+
+  handle('setProjectSettings', (_e, patch) => setProjectSettings(patch));
+
+  handle('setUnsaved', (_e, unsaved) => {
+    if (typeof unsaved !== 'boolean') throw new Error('bad flag');
+    if (unsaved === currentUnsaved) return;
+    currentUnsaved = unsaved;
+    updateTitle();
+  });
+
   handle('setLanguage', (_e, setting) => {
     if (!isString(setting)) throw new Error('bad language');
     return setLanguage(setting);
@@ -430,9 +487,9 @@ function registerIpc(): void {
     return projects.listRecovery(projectId);
   });
 
-  handle('askUnsavedDrafts', (_e, documents) => {
+  handle('askUnsavedDrafts', (_e, documents, canSave) => {
     if (!Array.isArray(documents) || !documents.every(isString)) throw new Error('bad list');
-    return askUnsavedDrafts(documents);
+    return askUnsavedDrafts(documents, canSave === true);
   });
 
   handle('closeWindow', () => {
