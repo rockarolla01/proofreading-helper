@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, shell, type IpcMainInvokeEvent } from 'electron';
 import {
   availableLocales,
   createTranslator,
@@ -10,7 +10,7 @@ import {
 import { channel, type Api, type Events, type LanguageState, type OpenedProject, type Result, type UnsavedChoice } from '../shared/ipc.js';
 import { validateNewProject } from './book.js';
 import { initLog } from './log.js';
-import { menuTemplate } from './menu.js';
+import { editMenuTemplate, menuTemplate } from './menu.js';
 import { ProjectService } from './projects.js';
 import { sanitizePaneSizes, StateStore, type WindowBounds } from './store.js';
 import { sanitizeSettings, type AppSettings, type ProjectSettings } from '../shared/settings.js';
@@ -519,6 +519,27 @@ function registerIpc(): void {
     const stored = projects.setPageMap(projectId, map);
     if (!stored) throw new Error('no such project open');
     return stored;
+  });
+
+  handle('setErrata', (_e, projectId, list) => {
+    if (!isString(projectId)) throw new Error('bad id');
+    return projects.setErrata(projectId, list);
+  });
+
+  handle('showEditMenu', (_e, options) => {
+    if (!win) return null;
+    const w = win;
+    return new Promise<'addErratum' | null>((resolve) => {
+      let chosen: 'addErratum' | null = null;
+      const menu = Menu.buildFromTemplate(editMenuTemplate(t, options?.errata === true && projects.project !== null, () => (chosen = 'addErratum')));
+      // `click` runs before the menu reports it closed.
+      menu.popup({ window: w, callback: () => resolve(chosen) });
+    });
+  });
+
+  handle('writeClipboard', (_e, text) => {
+    if (!isString(text)) throw new Error('bad text');
+    clipboard.writeText(text);
   });
 
   handle('log', (_e, level, message) => {

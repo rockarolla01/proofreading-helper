@@ -1,6 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Transaction } from '@codemirror/state';
-import { calibrate, openDocument, pdfIndexOf, wordAtSource, wordSourceRanges, type NewTags, type PageAnchor, type PageMap } from '../../core/index.js';
+import {
+  calibrate,
+  erratumTextAt,
+  MAX_ERRATUM_TEXT,
+  openDocument,
+  pdfIndexOf,
+  wordAtSource,
+  wordSourceRanges,
+  type Erratum,
+  type ErratumText,
+  type NewTags,
+  type PageAnchor,
+  type PageMap,
+} from '../../core/index.js';
+import { ErrataDialog } from '../errata/ErrataDialog.js';
+import { ErratumDialog, type ErratumFields } from '../errata/ErratumDialog.js';
 import type { PdfAction } from '../../shared/pdf.js';
 import { scalePatch, WHEEL_STEP_PX, type ScaleKey, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
@@ -63,6 +78,14 @@ export function Workspace({
   const anchorCache = useRef(new Map<string, readonly PageAnchor[] | null>());
   const docs = opened.documents;
   const index = docs.findIndex((d) => d.href === href);
+  const [errata, setErrata] = useState<Erratum[]>(opened.errata);
+  const [errataOpen, setErrataOpen] = useState(false);
+  /** The entry being added: its text, and the page found for it. */
+  const [adding, setAdding] = useState<{ href: string; text: ErratumText; page: string; pageAnchor?: { href: string; id: string } } | null>(null);
+  /** Where the focus was before a dialog took it, to give it back. */
+  const focusBefore = useRef<HTMLElement | null>(null);
+  /** An errata entry to select once its document is shown (Go to, §8.1). */
+  const goToPending = useRef<Erratum | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -202,6 +225,164 @@ export function Workspace({
       if (prev && prev.href === href && prev.label !== label && label !== null) showLabel(label, true);
     });
   };
+
+  // ---------------------------------------------------------------- errata list (§8.1)
+
+  const storeErrata = async (next: Erratum[]) => {
+    setErrata(next);
+    try {
+      const stored = await api.setErrata(opened.project.id, next);
+      if (stored) setErrata(stored);
+    } catch (e) {
+      logError('store errata', e);
+    }
+  };
+
+  /**
+   * The text an errata entry would be about: the selection of the pane (`source`, or else the text pane), or the
+   * word at the caret. A message instead when there is none or the text pane is behind the source.
+   */
+  const findErratumText = (pane: 'visual' | 'source'): { ok: true; text: ErratumText } | { ok: false; message: string } => {
+    const ed = editor.current;
+    const d = session.get(href);
+    const proj = ed?.projection;
+    if (!ed || !d || !proj) return { ok: false, message: i18n.t('erratum.noText') };
+    if (ed.source !== contentOf(d)) return { ok: false, message: i18n.t('erratum.notReady') };
+    let range: { anchor: number; head: number } | null;
+    if (pane === 'source') range = d.state.selection.main;
+    else {
+      const c = caret.current;
+      range = ed.sourceSelection() ?? (c?.href === href ? { anchor: c.offset, head: c.offset } : null);
+    }
+    const text = range ? erratumTextAt(proj, href, range.anchor, range.head) : null;
+    if (!text) return { ok: false, message: i18n.t('erratum.noText') };
+    if ([...text.original].length > MAX_ERRATUM_TEXT) return { ok: false, message: i18n.t('erratum.tooLong', { count: MAX_ERRATUM_TEXT }) };
+    return { ok: true, text };
+  };
+
+  const rememberFocus = () => {
+    const el = document.activeElement;
+    focusBefore.current = el instanceof HTMLElement && el !== document.body ? el : null;
+  };
+  const restoreFocus = () => {
+    const el = focusBefore.current;
+    focusBefore.current = null;
+    // After the dialog is gone.
+    if (el) setTimeout(() => el.focus({ preventScroll: true }), 0);
+  };
+
+  /** Open the Add dialog for a text, with the page of the anchor before it. */
+  const startErratum = async (text: ErratumText) => {
+    const at = href;
+    const a = await pageAnchorAt(docs, at, text.sourceFrom, anchorsOf);
+    if (document.querySelector('dialog[open]')) return;
+    rememberFocus();
+    setAdding({ href: at, text, page: a?.label ?? '', ...(a?.id !== undefined ? { pageAnchor: { href: a.href, id: a.id } } : {}) });
+  };
+
+  const addErratum = (pane: 'visual' | 'source') => {
+    const found = findErratumText(pane);
+    if (!found.ok) return notify(found.message);
+    void startErratum(found.text);
+  };
+
+  const saveErratum = (f: ErratumFields) => {
+    const a = adding;
+    setAdding(null);
+    restoreFocus();
+    if (!a) return;
+    const now = new Date().toISOString();
+    const e: Erratum = {
+      id: crypto.randomUUID(),
+      href: a.href,
+      start: a.text.start,
+      end: a.text.end,
+      page: f.page,
+      original: a.text.original,
+      before: a.text.before,
+      after: a.text.after,
+      correction: f.correction,
+      note: f.note,
+      createdAt: now,
+      updatedAt: now,
+    };
+    // The anchor link is kept only while the page is the one found from it.
+    if (a.pageAnchor && f.page === a.page) e.pageAnchor = a.pageAnchor;
+    void storeErrata([...errata, e]);
+    notify(i18n.t('erratum.added', { original: e.original, correction: e.correction }));
+  };
+
+  /** Show an entry's text, selected in the text pane (and, with caret linking, in the source). */
+  const goToErratum = (e: Erratum) => {
+    setErrataOpen(false);
+    focusBefore.current = null;
+    if (!docs.some((d) => d.href === e.href)) return notify(i18n.t('errata.missingDocument'));
+    if (e.href === href) {
+      setTimeout(() => editor.current?.selectRange({ anchor: e.start, head: e.end }), 0);
+      return;
+    }
+    goToPending.current = e;
+    onNavigate(e.href);
+  };
+
+  const openErrata = () => {
+    rememberFocus();
+    setErrataOpen(true);
+  };
+
+  /** The pane a command applies to: the source while it has the focus, else the text pane. */
+  const focusedPane = (): 'visual' | 'source' => (document.activeElement?.closest('.source-pane') ? 'source' : 'visual');
+
+  const errataRef = useRef({ addErratum, openErrata, findErratumText, startErratum, focusedPane });
+  useLayoutEffect(() => {
+    errataRef.current = { addErratum, openErrata, findErratumText, startErratum, focusedPane };
+  });
+
+  // Ctrl+E adds the selection (or the word at the caret) to the list; Ctrl+Shift+E shows the list. Menu items too.
+  useEffect(() => {
+    const run = (c: 'addErratum' | 'errataList') => {
+      const r = errataRef.current;
+      if (c === 'addErratum') r.addErratum(r.focusedPane());
+      else r.openErrata();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const s = matchShortcut(e);
+      if (s !== 'addErratum' && s !== 'errataList') return;
+      e.preventDefault();
+      if (!document.querySelector('dialog[open]')) run(s);
+    };
+    window.addEventListener('keydown', onKey);
+    const off = api.on('command', (c) => {
+      if ((c.type === 'addErratum' || c.type === 'errataList') && !document.querySelector('dialog[open]')) run(c.type);
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      off();
+    };
+  }, []);
+
+  // The context menu of the text and source panes: Cut, Copy, Paste, Add to errata list.
+  useEffect(() => {
+    const onMenu = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || document.querySelector('dialog[open]')) return;
+      const pane = e.target.closest('.source-pane') ? 'source' : e.target.closest('.visual-pane') ? 'visual' : null;
+      if (!pane) return;
+      e.preventDefault();
+      // After the editors have taken in the selection the click may have made.
+      setTimeout(() => {
+        const found = errataRef.current.findErratumText(pane);
+        api.showEditMenu({ errata: found.ok }).then(
+          (choice) => {
+            if (choice === 'addErratum' && found.ok) void errataRef.current.startErratum(found.text);
+          },
+          (err: unknown) => logError('context menu', err),
+        );
+      }, 0);
+    };
+    window.addEventListener('contextmenu', onMenu);
+    return () => window.removeEventListener('contextmenu', onMenu);
+  }, []);
 
   const pdfAction = (a: PdfAction) => {
     if (a === 'toCaret') void toCaret();
@@ -392,6 +573,12 @@ export function Workspace({
               onStatus={setVisual}
               onCaret={(offset) => onCaret(offset)}
               onShown={() => {
+                const g = goToPending.current;
+                if (g && g.href === href) {
+                  goToPending.current = null;
+                  editor.current?.selectRange({ anchor: g.start, head: g.end });
+                  return;
+                }
                 const c = caret.current;
                 showWord(c?.href === href ? c.offset : null);
               }}
@@ -407,6 +594,34 @@ export function Workspace({
       <StatusBar href={href} doc={doc} visual={doc ? visual : null} view={view} notice={notice?.href === href ? notice.text : null} />
       {conflict && <ConflictDialog document={documentName(docs, href)} onChoose={resolve} />}
       {pageMapOpen && <PageMapDialog map={pageMap} onChange={(m) => void storePageMap(m)} onClose={() => setPageMapOpen(false)} />}
+      {adding && (
+        <ErratumDialog
+          mode="add"
+          document={documentName(docs, adding.href)}
+          original={adding.text.original}
+          before={adding.text.before}
+          after={adding.text.after}
+          initial={{ page: adding.page, correction: adding.text.original, note: '' }}
+          onSave={saveErratum}
+          onCancel={() => {
+            setAdding(null);
+            restoreFocus();
+          }}
+        />
+      )}
+      {errataOpen && (
+        <ErrataDialog
+          errata={errata}
+          documents={docs}
+          documentName={(h) => documentName(docs, h)}
+          onChange={(next) => void storeErrata(next)}
+          onGoTo={goToErratum}
+          onClose={() => {
+            setErrataOpen(false);
+            restoreFocus();
+          }}
+        />
+      )}
     </div>
   );
 }

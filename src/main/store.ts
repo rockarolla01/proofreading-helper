@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { sanitizeErrata, type Erratum } from '../core/errata/errata.js';
 import { DEFAULT_ANCHOR_PATTERN, sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
 import type { LogicalPosition } from '../core/position/position.js';
 import type { PaneSizes, ProjectSummary } from '../shared/ipc.js';
@@ -57,6 +58,8 @@ export interface ProjectFile {
   pdfView: PdfView;
   epubView: { position: LogicalPosition | null; scrollTopFraction: number };
   bookmarks: unknown[];
+  /** The errata list (§8.1). */
+  errata: Erratum[];
 }
 
 export class StoreError extends Error {
@@ -125,6 +128,7 @@ function sanitizeProject(raw: unknown, id: string): ProjectFile {
     if (finite(raw.epubView.scrollTopFraction)) p.epubView.scrollTopFraction = raw.epubView.scrollTopFraction;
   }
   if (Array.isArray(raw.bookmarks)) p.bookmarks = raw.bookmarks;
+  p.errata = sanitizeErrata(raw.errata);
   return p;
 }
 
@@ -142,6 +146,7 @@ export function newProjectFile(input: { id: string; name: string; pdfPath: strin
     pdfView: { ...DEFAULT_PDF_VIEW },
     epubView: { position: null, scrollTopFraction: 0 },
     bookmarks: [],
+    errata: [],
   };
 }
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { menuTemplate, type MenuHandlers } from '../../src/main/menu.js';
+import { editMenuTemplate, menuTemplate, type MenuHandlers } from '../../src/main/menu.js';
 import { createTranslator, PSEUDO_LOCALE } from '../../src/shared/i18n/index.js';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SETTINGS } from '../../src/shared/settings.js';
 import { DEFAULT_VIEW } from '../../src/shared/view.js';
@@ -58,6 +58,17 @@ describe('native menu', () => {
     const data = ['&1 R&&D letters', 'English', 'Русский'];
     expect(all.filter((l) => !data.includes(l) && !(l.startsWith('[') && l.endsWith(']')))).toEqual([]);
     expect(all).toEqual(expect.arrayContaining(data));
+  });
+
+  test('context menu: labels from the catalogs; Add to errata list enabled on request and reported back', () => {
+    let chosen = 0;
+    const items = editMenuTemplate(createTranslator(PSEUDO_LOCALE), true, () => chosen++);
+    expect(labels(items).every((l) => l.startsWith('[') && l.endsWith(']'))).toBe(true);
+    const add = items.at(-1)!;
+    expect(add.enabled).toBe(true);
+    (add.click as () => void)();
+    expect(chosen).toBe(1);
+    expect(editMenuTemplate(createTranslator('en'), false, () => {}).at(-1)).toMatchObject({ label: 'Add to &errata list', enabled: false });
   });
 
   test('without a project, project commands are disabled; no recent → a disabled note', () => {

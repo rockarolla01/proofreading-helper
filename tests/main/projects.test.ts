@@ -192,4 +192,34 @@ describe('PDF and page map', () => {
     const other = await new ProjectService(store, silentLog()).create({ ...input(), name: 'Other' });
     expect(other.ok && other.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' } });
   });
+
+  test('errata list: empty at first, stored in the project, sanitized, refused for another project', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    expect(r.value.errata).toEqual([]);
+    const id = r.value.project.id;
+    const pos = (offset: number) => ({ href: 'OEBPS/Text/Section0001.xhtml', blockIndex: 2, offset, affinity: 'before' });
+    const e = {
+      id: 'e1',
+      href: 'OEBPS/Text/Section0001.xhtml',
+      start: pos(4),
+      end: pos(9),
+      page: '8',
+      pageAnchor: { href: 'OEBPS/Text/Section0001.xhtml', id: 'page8' },
+      original: 'grandeur',
+      before: 'over past',
+      after: '',
+      correction: 'grandeur',
+      note: '',
+      createdAt: '2026-11-29T10:00:00.000Z',
+      updatedAt: '2026-11-29T10:00:00.000Z',
+    };
+    expect(svc.setErrata(id, [e, { id: 'broken' }])).toEqual([e]);
+    expect(svc.setErrata('other', [])).toBeNull();
+    await svc.close();
+    const reopened = await new ProjectService(store, silentLog()).open(id);
+    if (!reopened.ok) throw new Error('open failed');
+    expect(reopened.value.errata).toEqual([e]);
+  });
 });

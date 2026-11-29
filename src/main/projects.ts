@@ -1,3 +1,4 @@
+import { sanitizeErrata, type Erratum } from '../core/errata/errata.js';
 import { sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
 import type { LoadedDocument, NewProjectInput, OpenedProject, PdfOpened, PdfReadStats, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
 import { sanitizePdfView } from '../shared/pdf.js';
@@ -145,6 +146,15 @@ export class ProjectService {
     return structuredClone(c.file.pageMap);
   }
 
+  /** Replace the errata list (§8.1); returns it as stored. */
+  setErrata(projectId: string, list: unknown): Erratum[] | null {
+    const c = this.current;
+    if (!c || c.file.id !== projectId) return null;
+    c.file.errata = sanitizeErrata(list);
+    this.store.writeProject(c.file);
+    return structuredClone(c.file.errata);
+  }
+
   /** Change the open project's settings; returns them as stored (`null`: no project open). */
   setSettings(patch: unknown): ProjectSettings | null {
     const c = this.current;
@@ -200,6 +210,7 @@ export class ProjectService {
       pdfView: structuredClone(file.pdfView),
       pageMap: structuredClone(file.pageMap),
       settings: structuredClone(file.settings),
+      errata: structuredClone(file.errata),
     };
     if (book.pkg.title !== undefined) opened.bookTitle = book.pkg.title;
     return { ok: true, value: opened };

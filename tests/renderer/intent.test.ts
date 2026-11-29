@@ -230,6 +230,8 @@ describe('shortcuts are layout-independent (§3.3, D12)', () => {
     expect(matchShortcut(key('д', 'KeyL'))).toBe('toggleLayout');
     expect(matchShortcut(key('ы', 'KeyS'))).toBe('save');
     expect(matchShortcut(key('Ы', 'KeyS', { shiftKey: true }))).toBe('saveAll');
+    expect(matchShortcut(key('у', 'KeyE'))).toBe('addErratum');
+    expect(matchShortcut(key('E', 'KeyE', { shiftKey: true }))).toBe('errataList');
   });
 
   test('view and navigation keys', () => {

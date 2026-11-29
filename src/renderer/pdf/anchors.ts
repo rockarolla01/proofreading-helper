@@ -11,14 +11,16 @@ export async function pageAnchorAt(
   href: string,
   sourceOffset: number,
   anchorsOf: (href: string) => Promise<readonly PageAnchor[] | null>,
-): Promise<{ label: string; href: string } | null> {
+): Promise<{ label: string; href: string; id?: string } | null> {
   const here = await anchorsOf(href);
   const a = here ? anchorBefore(here, sourceOffset) : null;
-  if (a) return { label: a.label, href };
+  if (a) return withId({ label: a.label, href }, a.id);
   for (let i = documents.findIndex((d) => d.href === href) - 1; i >= 0; i--) {
     const h = documents[i]!.href;
     const last = (await anchorsOf(h))?.at(-1);
-    if (last) return { label: last.label, href: h };
+    if (last) return withId({ label: last.label, href: h }, last.id);
   }
   return null;
 }
+
+const withId = (a: { label: string; href: string }, id: string | undefined) => (id === undefined ? a : { ...a, id });

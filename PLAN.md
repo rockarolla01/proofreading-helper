@@ -256,6 +256,8 @@ D26–D29.
 | Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+wheel | Text or source display scale (separate): larger / smaller / 100 % |
 | Ctrl+L | Toggle single-line / multi-line |
 | Ctrl+D | New bookmark |
+| Ctrl+E, right-click | Add the selection (or the word at the caret) to the errata list |
+| Ctrl+Shift+E | Errata list |
 | Ctrl+Shift+8 | Show invisibles |
 | F6 | Cycle focus PDF → visual → source |
 
