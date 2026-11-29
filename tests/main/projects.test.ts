@@ -173,4 +173,23 @@ describe('PDF and page map', () => {
     expect(reopened.value.pdfView).toEqual({ pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
     expect(reopened.value.pageMap.segments).toEqual([{ fromLabel: '7', pdfIndexOffset: 4 }]);
   });
+
+  test('project settings: <i>/<b> by default, stored per project, patched field by field, sanitized', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    expect(r.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' } });
+    expect(svc.setSettings({ newTags: { italic: 'em' } })).toEqual({ newTags: { italic: 'em', bold: 'b' } });
+    expect(svc.setSettings({ newTags: { bold: 'strong', italic: 'span' } })).toEqual({ newTags: { italic: 'em', bold: 'strong' } });
+    expect(svc.setSettings('nonsense')).toEqual({ newTags: { italic: 'em', bold: 'strong' } });
+    const id = r.value.project.id;
+    await svc.close();
+    expect(svc.setSettings({ newTags: { italic: 'i' } })).toBeNull();
+    const reopened = await new ProjectService(store, silentLog()).open(id);
+    if (!reopened.ok) throw new Error('open failed');
+    expect(reopened.value.settings).toEqual({ newTags: { italic: 'em', bold: 'strong' } });
+    // Another project keeps its own.
+    const other = await new ProjectService(store, silentLog()).create({ ...input(), name: 'Other' });
+    expect(other.ok && other.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' } });
+  });
 });

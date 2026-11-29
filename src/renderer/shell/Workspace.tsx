@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Transaction } from '@codemirror/state';
-import { calibrate, openDocument, pdfIndexOf, type PageAnchor, type PageMap } from '../../core/index.js';
+import { calibrate, openDocument, pdfIndexOf, type NewTags, type PageAnchor, type PageMap } from '../../core/index.js';
 import type { PdfAction } from '../../shared/pdf.js';
 import { stepScale, DEFAULT_VIEW, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
@@ -12,7 +12,7 @@ import type { VisualEditor, VisualStatus } from '../visual/editor.js';
 import { matchPdfKey, matchShortcut } from '../visual/keys.js';
 import type { Diagnostic } from '../../core/types.js';
 import type { AppError, DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
-import { saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
+import { isDirty, saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
 import { SourceEditor } from '../source/SourceEditor.js';
 import { VisualView } from '../visual/VisualView.js';
 import { api, GLYPH, logError } from './api.js';
@@ -30,8 +30,14 @@ export function Workspace({
   paneSizes,
   onPaneSizes,
   view,
+  autosave,
+  tags,
 }: {
   view: ViewSettings;
+  /** Autosave on (global setting); off: documents with changes are marked `*` until saved. */
+  autosave: boolean;
+  /** The elements Ctrl+I / Ctrl+B insert (project setting). */
+  tags: NewTags;
   opened: OpenedProject;
   session: Session;
   href: string;
@@ -71,8 +77,8 @@ export function Workspace({
     );
     return () => {
       alive = false;
-      // Leaving a document saves it (§6.2); its draft stays in memory either way.
-      void session.save(href);
+      // Leaving a document saves it if autosave is on (§6.2); its draft stays in memory either way.
+      void session.leave(href);
     };
   }, [session, href]);
 
@@ -275,9 +281,16 @@ export function Workspace({
 
   const conflict = doc && saveStatus(doc).kind === 'conflict';
 
+  // Autosave off: documents with changes not yet saved are marked `*` (document list, window title).
+  const unsaved = new Set(autosave ? [] : session.documents.filter(isDirty).map((d) => d.href));
+  const currentUnsaved = unsaved.has(href);
+  useEffect(() => {
+    void api.setUnsaved(currentUnsaved);
+  }, [currentUnsaved, href]);
+
   return (
     <div className="workspace">
-      <DocumentBar documents={docs} index={index} onNavigate={onNavigate} />
+      <DocumentBar documents={docs} index={index} unsaved={unsaved} onNavigate={onNavigate} />
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
           <PdfPane
@@ -295,6 +308,7 @@ export function Workspace({
               session={session}
               doc={d}
               view={view}
+              tags={tags}
               editorRef={editor}
               onNotice={notify}
               onStatus={setVisual}
@@ -325,7 +339,18 @@ export function documentLabel(t: ReturnType<typeof useI18n>, d: DocumentEntry): 
   return d.linear ? entry : t.t('documentList.nonLinear', { entry });
 }
 
-function DocumentBar({ documents, index, onNavigate }: { documents: DocumentEntry[]; index: number; onNavigate: (href: string) => void }) {
+function DocumentBar({
+  documents,
+  index,
+  unsaved,
+  onNavigate,
+}: {
+  documents: DocumentEntry[];
+  index: number;
+  /** Documents marked `*`. */
+  unsaved: ReadonlySet<string>;
+  onNavigate: (href: string) => void;
+}) {
   const i18n = useI18n();
   const go = (i: number) => {
     const d = documents[i];
@@ -339,7 +364,7 @@ function DocumentBar({ documents, index, onNavigate }: { documents: DocumentEntr
       <select className="document-select" value={documents[index]?.href ?? ''} onChange={(e) => onNavigate(e.target.value)} aria-label={i18n.t('toolbar.document')}>
         {documents.map((d) => (
           <option key={d.href} value={d.href}>
-            {documentLabel(i18n, d)}
+            {unsaved.has(d.href) ? i18n.t('documentList.unsaved', { entry: documentLabel(i18n, d) }) : documentLabel(i18n, d)}
           </option>
         ))}
       </select>

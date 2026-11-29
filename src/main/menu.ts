@@ -2,6 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import type { Translator } from '../shared/i18n/index.js';
 import type { LanguageState, MenuCommand, ProjectSummary } from '../shared/ipc.js';
 import type { PdfAction } from '../shared/pdf.js';
+import { BOLD_TAGS, ITALIC_TAGS, type AppSettings, type ProjectSettings, type ProjectSettingsPatch } from '../shared/settings.js';
 import type { ViewSettings, ViewToggle } from '../shared/view.js';
 
 export interface MenuHandlers {
@@ -9,6 +10,7 @@ export interface MenuHandlers {
   openRecent(id: string): void;
   closeProject(): void;
   save(): void;
+  saveAll(): void;
   nextDocument(): void;
   previousDocument(): void;
   /** An editing command handled by the renderer. */
@@ -17,6 +19,8 @@ export interface MenuHandlers {
   toggleLayout(): void;
   scale(step: 1 | -1 | 0): void;
   setLanguage(setting: string): void;
+  setSettings(patch: Partial<AppSettings>): void;
+  setProjectSettings(patch: ProjectSettingsPatch): void;
   openLogs(): void;
   about(): void;
   quit(): void;
@@ -29,6 +33,9 @@ export interface MenuModel {
   recent: ProjectSummary[];
   language: LanguageState;
   view: ViewSettings;
+  settings: AppSettings;
+  /** The open project's settings; `null` without a project. */
+  projectSettings: ProjectSettings | null;
 }
 
 /**
@@ -48,7 +55,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
 
   const languages: MenuItemConstructorOptions[] = [
     {
-      label: t.t('menu.view.languageSystem'),
+      label: t.t('menu.settings.languageSystem'),
       type: 'radio',
       checked: m.language.setting === 'system',
       click: () => h.setLanguage('system'),
@@ -118,8 +125,25 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     { type: 'separator' },
     check('linkToSource', t.t('menu.view.linkToSource')),
     check('linkToVisual', t.t('menu.view.linkToVisual')),
+  ];
+
+  // Project settings: radio items, disabled without a project. Element names are shown as markup, untranslated.
+  const tags = m.projectSettings?.newTags;
+  const tagItems = <K extends 'italic' | 'bold'>(mark: K, names: readonly string[]): MenuItemConstructorOptions[] =>
+    names.map((name) => ({
+      label: t.t('menu.settings.tag', { tag: name }),
+      type: 'radio',
+      enabled: tags !== undefined,
+      checked: tags?.[mark] === name,
+      click: () => h.setProjectSettings({ newTags: { [mark]: name } }),
+    }));
+  const settings: MenuItemConstructorOptions[] = [
+    { label: t.t('menu.settings.autosave'), type: 'checkbox', checked: m.settings.autosave, click: () => h.setSettings({ autosave: !m.settings.autosave }) },
     { type: 'separator' },
-    { label: t.t('menu.view.language'), submenu: languages },
+    { label: t.t('menu.settings.italicTag'), enabled: p, submenu: tagItems('italic', ITALIC_TAGS) },
+    { label: t.t('menu.settings.boldTag'), enabled: p, submenu: tagItems('bold', BOLD_TAGS) },
+    { type: 'separator' },
+    { label: t.t('menu.settings.language'), submenu: languages },
   ];
   if (m.dev) {
     view.push(
@@ -137,7 +161,9 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
         { label: t.t('menu.file.openRecent'), submenu: recent },
         { label: t.t('menu.file.closeProject'), enabled: m.hasProject, click: () => h.closeProject() },
         { type: 'separator' },
-        { label: t.t('menu.file.save'), accelerator: 'CommandOrControl+S', enabled: m.hasProject, click: () => h.save() },
+        // Ctrl+S is handled in the renderer too, layout-independently (§3.3).
+        { label: t.t('menu.file.save'), enabled: m.hasProject, click: () => h.save(), ...shown('CommandOrControl+S') },
+        { label: t.t('menu.file.saveAll'), enabled: m.hasProject, click: () => h.saveAll(), ...shown('CommandOrControl+Shift+S') },
         { type: 'separator' },
         { label: t.t('menu.file.exit'), accelerator: 'Alt+F4', click: () => h.quit() },
       ],
@@ -168,6 +194,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     },
     { label: t.t('menu.pdf'), submenu: pdfMenu },
     { label: t.t('menu.view'), submenu: view },
+    { label: t.t('menu.settings'), submenu: settings },
     {
       label: t.t('menu.help'),
       submenu: [

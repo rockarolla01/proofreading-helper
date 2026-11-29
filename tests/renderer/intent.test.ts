@@ -4,7 +4,7 @@
  * pending state carry over to the next one.
  */
 import { describe, expect, test } from 'vitest';
-import { applyChanges, makePosition, type EditContext, type Selection } from '../../src/core/index.js';
+import { applyChanges, makePosition, type EditContext, type NewTags, type Selection } from '../../src/core/index.js';
 import { plan, type Intent, type Pending } from '../../src/renderer/visual/intent.js';
 import { matchPdfKey, matchShortcut, shortcutKey } from '../../src/renderer/visual/keys.js';
 import { caret, ctxBody, ctxOf, select, unwrap } from '../helpers.js';
@@ -21,8 +21,8 @@ function start(body: string, needle: string, bi = 0): Typist {
   return { ctx, sel: caret(ctx, bi, needle), pending: null, notes: [] };
 }
 
-function input(t: Typist, intent: Intent, confirmed = false): Typist {
-  const out = plan(t.ctx, t.sel, intent, t.pending, confirmed);
+function input(t: Typist, intent: Intent, confirmed = false, tags?: NewTags): Typist {
+  const out = plan(t.ctx, t.sel, intent, t.pending, confirmed, tags);
   if (out.kind === 'pending') {
     const c = out.caret ?? (out.pending?.space ? out.pending.at : null);
     return { ...t, pending: out.pending, sel: c ? { anchor: c, head: c } : t.sel };
@@ -156,6 +156,17 @@ describe('pending marks (§7.1 rule 6)', () => {
     const t = input({ ctx, sel: select(ctx, 0, 'text'), pending: null, notes: [] }, { type: 'toggle', mark: 'bold' });
     expect(body(t)).toBe('<p>plain <b>text</b></p>');
   });
+
+  test('the project setting <em> / <strong> is used on a selection and for the pending mark', () => {
+    const tags: NewTags = { italic: 'em', bold: 'strong' };
+    const ctx = ctxBody('<p>plain text</p>');
+    let t = input({ ctx, sel: select(ctx, 0, 'text'), pending: null, notes: [] }, { type: 'toggle', mark: 'bold' }, false, tags);
+    expect(body(t)).toBe('<p>plain <strong>text</strong></p>');
+    t = moveTo(t, 'plain');
+    t = input(t, { type: 'toggle', mark: 'italic' }, false, tags);
+    for (const ch of 'ly') t = input(t, { type: 'insert', text: ch }, false, tags);
+    expect(body(t)).toBe('<p>plain<em>ly</em> <strong>text</strong></p>');
+  });
 });
 
 describe('structure', () => {
@@ -217,6 +228,8 @@ describe('shortcuts are layout-independent (§3.3, D12)', () => {
     expect(matchShortcut(key('ш', 'KeyI'))).toBe('italic');
     expect(matchShortcut(key('и', 'KeyB'))).toBe('bold');
     expect(matchShortcut(key('д', 'KeyL'))).toBe('toggleLayout');
+    expect(matchShortcut(key('ы', 'KeyS'))).toBe('save');
+    expect(matchShortcut(key('Ы', 'KeyS', { shiftKey: true }))).toBe('saveAll');
   });
 
   test('view and navigation keys', () => {

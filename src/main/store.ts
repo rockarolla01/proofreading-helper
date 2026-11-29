@@ -5,6 +5,7 @@ import { DEFAULT_ANCHOR_PATTERN, sanitizePageMap, type PageMap } from '../core/p
 import type { LogicalPosition } from '../core/position/position.js';
 import type { PaneSizes, ProjectSummary } from '../shared/ipc.js';
 import { DEFAULT_PDF_VIEW, sanitizePdfView, type PdfView } from '../shared/pdf.js';
+import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SETTINGS, sanitizeProjectSettings, sanitizeSettings, type AppSettings, type ProjectSettings } from '../shared/settings.js';
 import { DEFAULT_VIEW, sanitizeView, type ViewSettings } from '../shared/view.js';
 import { Debouncer, writeJsonAtomic } from './atomic.js';
 
@@ -38,6 +39,8 @@ export interface AppState {
   uiLanguage: string;
   /** Global view settings of the text pane (§8). */
   view: ViewSettings;
+  /** Global settings (the Settings menu): autosave. */
+  settings: AppSettings;
 }
 
 export interface ProjectFile {
@@ -49,6 +52,8 @@ export interface ProjectFile {
   createdAt: string;
   openedAt: string;
   pageMap: PageMap;
+  /** Settings of this book's markup (the Settings menu): the elements Ctrl+I / Ctrl+B insert. */
+  settings: ProjectSettings;
   pdfView: PdfView;
   epubView: { position: LogicalPosition | null; scrollTopFraction: number };
   bookmarks: unknown[];
@@ -70,7 +75,7 @@ export interface Logger {
 }
 
 export function defaultAppState(): AppState {
-  return { schemaVersion: APP_STATE_VERSION, paneSizes: [...DEFAULT_PANE_SIZES], recentProjectIds: [], uiLanguage: 'system', view: { ...DEFAULT_VIEW } };
+  return { schemaVersion: APP_STATE_VERSION, paneSizes: [...DEFAULT_PANE_SIZES], recentProjectIds: [], uiLanguage: 'system', view: { ...DEFAULT_VIEW }, settings: { ...DEFAULT_SETTINGS } };
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -96,6 +101,7 @@ function sanitizeAppState(raw: unknown): AppState {
   if (Array.isArray(raw.recentProjectIds)) s.recentProjectIds = [...new Set(raw.recentProjectIds.filter(str))].slice(0, MAX_RECENT);
   if (str(raw.uiLanguage)) s.uiLanguage = raw.uiLanguage;
   s.view = sanitizeView(raw.view);
+  s.settings = sanitizeSettings(raw.settings);
   return s;
 }
 
@@ -109,6 +115,7 @@ function sanitizeProject(raw: unknown, id: string): ProjectFile {
   p.openedAt = str(raw.openedAt) ? raw.openedAt : p.createdAt;
   // Fields later phases fill in are kept as they are when present.
   p.pageMap = sanitizePageMap(raw.pageMap);
+  p.settings = sanitizeProjectSettings(raw.settings);
   p.pdfView = sanitizePdfView(raw.pdfView);
   if (isObject(raw.epubView)) {
     const pos = raw.epubView.position;
@@ -131,6 +138,7 @@ export function newProjectFile(input: { id: string; name: string; pdfPath: strin
     createdAt: now,
     openedAt: now,
     pageMap: { anchorPattern: DEFAULT_ANCHOR_PATTERN, segments: [] },
+    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
     pdfView: { ...DEFAULT_PDF_VIEW },
     epubView: { position: null, scrollTopFraction: 0 },
     bookmarks: [],

@@ -95,6 +95,12 @@ export class Session {
   private snapshotting: Promise<void> = Promise.resolve();
   private disposed = false;
   private target: EditorTarget | null = null;
+  /**
+   * Autosave (a global setting): save `autosaveMs` after the last change and when leaving a document (§6.2).
+   * Off: only explicit saves (Ctrl+S, Save all, the close dialog's *Save*) write into the EPUB. Recovery
+   * snapshots are written either way.
+   */
+  private autosave = true;
   /** Bumped on every change; React reads it through `useSyncExternalStore`. */
   version = 0;
 
@@ -180,6 +186,25 @@ export class Session {
     return d;
   }
 
+  get autosaveOn(): boolean {
+    return this.autosave;
+  }
+
+  /** Turning autosave on saves every draft that is waiting now; turning it off cancels the scheduled saves. */
+  setAutosave(on: boolean): void {
+    if (on === this.autosave) return;
+    this.autosave = on;
+    if (on) {
+      for (const d of this.docs.values()) if (isDirty(d)) void this.save(d.href);
+    } else {
+      for (const t of this.timers.values()) {
+        clearTimeout(t.save);
+        t.save = undefined;
+      }
+    }
+    this.emit();
+  }
+
   /** The source pane's view registers itself here (`null` when it goes away). */
   attach(target: EditorTarget | null): void {
     this.target = target;
@@ -247,10 +272,22 @@ export class Session {
       if (this.reparse(d)) this.emit();
     }, this.timing.parseMs);
     clearTimeout(t.save);
+    t.save = undefined;
+    if (!this.autosave) return;
     t.save = setTimeout(() => {
       t.save = undefined;
       void this.save(href);
     }, this.timing.autosaveMs);
+  }
+
+  /** The document is no longer shown: save it if autosave is on (§6.2). Its draft stays in memory either way. */
+  leave(href: string): Promise<void> {
+    return this.autosave ? this.save(href) : Promise.resolve();
+  }
+
+  /** Save every document with changes (File → Save all, the close dialog's *Save*). */
+  async saveAll(): Promise<void> {
+    await Promise.all([...this.docs.keys()].map((href) => this.save(href)));
   }
 
   /** Parse the current content if it changed since the last parse. True if it did. */
@@ -373,14 +410,23 @@ export class Session {
   }
 
   /**
-   * Before the project closes: save every valid draft, snapshot the rest. Returns the documents whose drafts are
-   * still not in the EPUB (invalid, failed, or changed on disk), for the close dialog (§6.4).
+   * Before the project closes: save every valid draft (only with autosave on), snapshot the rest. Returns the
+   * documents whose drafts are still not in the EPUB (invalid, failed, changed on disk, or not saved because
+   * autosave is off), for the close dialog (§6.4).
    */
   async settle(): Promise<string[]> {
     for (const href of this.docs.keys()) this.clearTimers(href);
-    await Promise.all([...this.docs.keys()].map((href) => this.save(href)));
+    if (this.autosave) await this.saveAll();
     await this.writeSnapshots();
     return this.documents.filter(isDirty).map((d) => d.href);
+  }
+
+  /** Could a save write this document now (valid, no unresolved external change)? For the close dialog's *Save*. */
+  canSave(href: string): boolean {
+    const d = this.docs.get(href);
+    if (!d || !isDirty(d) || d.problem?.kind === 'conflict') return false;
+    this.reparse(d);
+    return d.parsed.valid;
   }
 
   /** Remove the snapshots of these drafts (the close dialog's *discard*). The drafts stay in memory. */

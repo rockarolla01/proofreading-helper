@@ -1,10 +1,12 @@
 import { EditorState } from '@codemirror/state';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createTranslator } from '../../shared/i18n/index.js';
+import { DEFAULT_SETTINGS, DEFAULT_PROJECT_SETTINGS, type AppSettings, type ProjectSettings } from '../../shared/settings.js';
 import { DEFAULT_VIEW, type ViewSettings } from '../../shared/view.js';
 import type { AppError, InitialState, LanguageState, MenuCommand, NewProjectInput, OpenedProject, PaneSizes, ProjectSummary, RecoveryEntry, Result } from '../../shared/ipc.js';
 import { DEFAULT_TIMING, Session } from '../session/session.js';
 import { editorExtensions } from '../source/editor.js';
+import { matchShortcut } from '../visual/keys.js';
 import { api, logError } from './api.js';
 import { errorText, I18nProvider } from './i18n.js';
 import { NewProjectDialog } from './NewProjectDialog.js';
@@ -20,6 +22,13 @@ export function App() {
   const [href, setHref] = useState<string | null>(null);
   const [paneSizes, setPaneSizes] = useState<PaneSizes>([0.45, 0.3, 0.25]);
   const [view, setView] = useState<ViewSettings>(DEFAULT_VIEW);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [projectSettings, setProjectSettings] = useState<ProjectSettings>(DEFAULT_PROJECT_SETTINGS);
+  // A new session starts with the current autosave setting.
+  const autosaveRef = useRef(settings.autosave);
+  useLayoutEffect(() => {
+    autosaveRef.current = settings.autosave;
+  }, [settings]);
   const [openError, setOpenError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [newProject, setNewProject] = useState(false);
@@ -45,7 +54,10 @@ export function App() {
     }
     const id = r.value.project.id;
     const createState = (doc: string) => EditorState.create({ doc, extensions: editorExtensions(translatorRef.current) });
-    setSession(new Session(id, api, createState, DEFAULT_TIMING, (m) => void api.log('warn', m).catch(() => undefined)));
+    const s = new Session(id, api, createState, DEFAULT_TIMING, (m) => void api.log('warn', m).catch(() => undefined));
+    s.setAutosave(autosaveRef.current);
+    setSession(s);
+    setProjectSettings(r.value.settings);
     setRecovery(null);
     setOpened(r.value);
     setHref(r.value.currentHref);
@@ -59,6 +71,10 @@ export function App() {
   // A replaced session stops its timers; it was settled before (see `leave`).
   useEffect(() => () => session?.dispose(), [session]);
 
+  useEffect(() => {
+    session?.setAutosave(settings.autosave);
+  }, [session, settings]);
+
   const documentName = (h: string) => {
     const d = opened?.documents.find((x) => x.href === h);
     return d ? (d.title ?? d.fileName) : h;
@@ -70,9 +86,18 @@ export function App() {
    */
   const leave = async (): Promise<boolean> => {
     if (!session) return true;
-    const unsaved = await session.settle();
+    let unsaved = await session.settle();
     if (unsaved.length === 0) return true;
-    const choice = await api.askUnsavedDrafts(unsaved.map(documentName));
+    // Autosave off: the drafts are usually only waiting for Ctrl+S, so *Save* is offered first.
+    const canSave = !session.autosaveOn && unsaved.some((h) => session.canSave(h));
+    let choice = await api.askUnsavedDrafts(unsaved.map(documentName), canSave);
+    if (choice === 'save') {
+      await session.saveAll();
+      unsaved = await session.settle();
+      if (unsaved.length === 0) return true;
+      // What is left can't be written (XML errors, a failed save, changed on disk).
+      choice = await api.askUnsavedDrafts(unsaved.map(documentName), false);
+    }
     if (choice === 'cancel') return false;
     if (choice === 'discard') await session.discardDrafts(unsaved);
     return true;
@@ -86,6 +111,7 @@ export function App() {
         setRecent(s.recent);
         setPaneSizes(s.paneSizes);
         setView(s.view);
+        setSettings(s.settings);
         applyOpen(s.lastProject);
       },
       (e: unknown) => logError('initial state', e),
@@ -93,6 +119,8 @@ export function App() {
     const off = [
       api.on('languageChanged', setLanguage),
       api.on('viewChanged', setView),
+      api.on('settingsChanged', setSettings),
+      api.on('projectSettingsChanged', setProjectSettings),
       api.on('recentChanged', setRecent),
       api.on('projectChanged', (r) => applyOpen(r)),
     ];
@@ -147,6 +175,9 @@ export function App() {
       case 'save':
         if (session && href) void session.save(href);
         return;
+      case 'saveAll':
+        void session?.saveAll();
+        return;
       case 'nextDocument':
       case 'previousDocument':
         break;
@@ -160,6 +191,19 @@ export function App() {
     if (next) setHref(next.href);
   });
   useEffect(() => api.on('command', (c) => onCommand(c)), []);
+
+  // Ctrl+S / Ctrl+Shift+S in every pane, layout-independent (§3.3); the File menu only shows them.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const s = matchShortcut(e);
+      if (s !== 'save' && s !== 'saveAll') return;
+      e.preventDefault();
+      onCommand({ type: s });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // The window is closing (§6.4): main waits for `closeWindow()`.
   const onCloseRequested = useEffectEvent(() => {
@@ -199,7 +243,18 @@ export function App() {
             }}
           />
         ) : (
-          <Workspace key={opened.project.id} opened={opened} session={session} href={href} onNavigate={setHref} paneSizes={paneSizes} onPaneSizes={commitPaneSizes} view={view} />
+          <Workspace
+            key={opened.project.id}
+            opened={opened}
+            session={session}
+            href={href}
+            onNavigate={setHref}
+            paneSizes={paneSizes}
+            onPaneSizes={commitPaneSizes}
+            view={view}
+            autosave={settings.autosave}
+            tags={projectSettings.newTags}
+          />
         )
       ) : (
         <Welcome

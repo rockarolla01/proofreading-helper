@@ -5,6 +5,7 @@
 import type { PageMap } from '../core/pagemap/pagemap.js';
 import type { MessageKey } from './i18n/index.js';
 import type { PdfAction, PdfView } from './pdf.js';
+import type { AppSettings, ProjectSettings, ProjectSettingsPatch } from './settings.js';
 import type { ViewSettings } from './view.js';
 
 /** A failure the UI shows translated: catalog key `error.<code>` with params. */
@@ -44,6 +45,8 @@ export interface OpenedProject {
   /** Where the PDF was left (§9), and the page map (§9). */
   pdfView: PdfView;
   pageMap: PageMap;
+  /** This project's settings (the elements Ctrl+I / Ctrl+B insert). */
+  settings: ProjectSettings;
 }
 
 /** The open project's PDF, for pdf.js's range transport (§9): its size and its first bytes. */
@@ -103,8 +106,11 @@ export interface RecoveryEntry {
   disk: { content: string; hash: string } | null;
 }
 
-/** The answer to "some documents have unsaved drafts" when closing (§6.4). */
-export type UnsavedChoice = 'keep' | 'discard' | 'cancel';
+/**
+ * The answer to "some documents have unsaved drafts" when closing (§6.4). `save` is offered only when autosave
+ * is off and some of them can be saved.
+ */
+export type UnsavedChoice = 'save' | 'keep' | 'discard' | 'cancel';
 
 /** Fractions of the window height for the PDF, visual and source panes; they sum to 1. */
 export type PaneSizes = [number, number, number];
@@ -121,6 +127,7 @@ export interface InitialState {
   language: LanguageState;
   paneSizes: PaneSizes;
   view: ViewSettings;
+  settings: AppSettings;
   recent: ProjectSummary[];
   /** The last project, reopened on start; an error if it could not be opened. */
   lastProject?: Result<OpenedProject>;
@@ -150,6 +157,12 @@ export interface Api {
   setLanguage(setting: string): Promise<LanguageState>;
   /** Change global view settings (§6.5); main stores them, updates the View menu and sends `viewChanged`. */
   setViewSettings(patch: Partial<ViewSettings>): Promise<ViewSettings>;
+  /** Change global settings (autosave); main stores them, updates the Settings menu and sends `settingsChanged`. */
+  setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
+  /** Change the open project's settings; main stores them and sends `projectSettingsChanged`. */
+  setProjectSettings(patch: ProjectSettingsPatch): Promise<ProjectSettings | null>;
+  /** The document shown has changes that are not saved (autosave off): the window title gets a `*`. */
+  setUnsaved(unsaved: boolean): Promise<void>;
   /** The only write into the EPUB: through the write guard and the save pipeline (§6.1, §6.2). */
   saveDocument(req: SaveRequest): Promise<Result<SaveOutcome>>;
   /** Keep the renderer's version as a copy in the backups folder (the third choice on an external change). */
@@ -157,8 +170,11 @@ export interface Api {
   writeRecovery(snapshot: RecoverySnapshot): Promise<void>;
   discardRecovery(ref: DocumentRef): Promise<void>;
   listRecovery(projectId: string): Promise<RecoveryEntry[]>;
-  /** Native dialog: these documents still have drafts that are not in the EPUB. */
-  askUnsavedDrafts(documents: string[]): Promise<UnsavedChoice>;
+  /**
+   * Native dialog: these documents still have drafts that are not in the EPUB. `canSave`: offer *Save* too
+   * (autosave is off and some of the drafts are valid).
+   */
+  askUnsavedDrafts(documents: string[], canSave?: boolean): Promise<UnsavedChoice>;
   /** The renderer has saved what it could: the window may close now (answer to `closeRequested`). */
   closeWindow(): Promise<void>;
   log(level: 'info' | 'warn' | 'error', message: string): Promise<void>;
@@ -179,6 +195,8 @@ export interface Events {
   command: MenuCommand;
   languageChanged: LanguageState;
   viewChanged: ViewSettings;
+  settingsChanged: AppSettings;
+  projectSettingsChanged: ProjectSettings;
   /** The project was opened or closed from the menu (`null` = closed). */
   projectChanged: Result<OpenedProject> | null;
   recentChanged: ProjectSummary[];
@@ -192,6 +210,7 @@ export type MenuCommand =
   | { type: 'openProject'; id: string }
   | { type: 'closeProject' }
   | { type: 'save' }
+  | { type: 'saveAll' }
   | { type: 'nextDocument' }
   | { type: 'previousDocument' }
   // Editing commands of the Edit and Go menus. Their keys are handled in the renderer, layout-independently
@@ -223,6 +242,9 @@ export const API_METHODS = [
   'setPaneSizes',
   'setLanguage',
   'setViewSettings',
+  'setSettings',
+  'setProjectSettings',
+  'setUnsaved',
   'saveDocument',
   'saveDocumentCopy',
   'writeRecovery',
@@ -243,6 +265,6 @@ type Missing = Exclude<keyof Api, (typeof API_METHODS)[number]>;
 const _allListed: Missing extends never ? true : Missing = true;
 void _allListed;
 
-export const EVENT_NAMES = ['command', 'languageChanged', 'viewChanged', 'projectChanged', 'recentChanged', 'closeRequested'] as const satisfies readonly (keyof Events)[];
+export const EVENT_NAMES = ['command', 'languageChanged', 'viewChanged', 'settingsChanged', 'projectSettingsChanged', 'projectChanged', 'recentChanged', 'closeRequested'] as const satisfies readonly (keyof Events)[];
 
 export const channel = (name: string): string => `epw:${name}`;

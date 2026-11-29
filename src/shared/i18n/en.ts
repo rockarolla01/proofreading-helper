@@ -8,6 +8,7 @@ export const en = {
   'app.name': 'EPUB Proofreader',
   'window.title': '{project} — {app}',
   'window.titleDocument': '{document} — {project} — {app}',
+  'window.unsaved': '*{title}',
 
   // Native menu (main process).
   'menu.file': '&File',
@@ -16,6 +17,7 @@ export const en = {
   'menu.file.noRecent': 'No recent projects',
   'menu.file.closeProject': '&Close project',
   'menu.file.save': '&Save',
+  'menu.file.saveAll': 'Save a&ll',
   'menu.file.exit': 'E&xit',
   'menu.edit': '&Edit',
   'menu.edit.undo': '&Undo',
@@ -58,10 +60,15 @@ export const en = {
   'menu.view.blockLabels': 'Show paragraph &tags',
   'menu.view.linkToSource': 'Te&xt caret moves the source caret',
   'menu.view.linkToVisual': 'Source caret s&hows the paragraph in the text',
-  'menu.view.language': '&Language',
-  'menu.view.languageSystem': '&System default',
   'menu.view.reload': '&Reload window',
   'menu.view.devTools': '&Developer tools',
+  'menu.settings': '&Settings',
+  'menu.settings.autosave': 'Save &automatically',
+  'menu.settings.italicTag': '&Italic (Ctrl+I) in this project',
+  'menu.settings.boldTag': '&Bold (Ctrl+B) in this project',
+  'menu.settings.tag': '<{tag}>',
+  'menu.settings.language': '&Language',
+  'menu.settings.languageSystem': '&System default',
   'menu.help': '&Help',
   'menu.help.openLogs': 'Open &log folder',
   'menu.help.about': '&About EPUB Proofreader',
@@ -84,6 +91,13 @@ export const en = {
     'A draft with XML errors is never written into the EPUB. Keep the drafts to be offered again next time, or discard them.',
   'dialog.unsaved.keep': '&Keep for the next session',
   'dialog.unsaved.discard': '&Discard',
+  'dialog.unsaved.save': '&Save',
+  'dialog.unsavedChanges.message': {
+    one: '{count} document has changes that are not saved:',
+    other: '{count} documents have changes that are not saved:',
+  },
+  'dialog.unsavedChanges.detail':
+    'Save writes them into the EPUB (a document with XML errors is never written: its draft is kept for the next session). Keep holds the drafts for the next session without writing them; Discard drops them.',
 
   // Errors reported by the main process (code → message).
   'error.project/name-required': 'Enter a name for the project.',
@@ -133,6 +147,7 @@ export const en = {
   'toolbar.documentPosition': '{index} / {count}',
   'documentList.entry': '{title} — {file}',
   'documentList.nonLinear': '{entry} (outside the reading order)',
+  'documentList.unsaved': '*{entry}',
 
   // Panes.
   'pane.pdf': 'PDF',
