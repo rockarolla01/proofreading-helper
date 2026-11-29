@@ -14,7 +14,7 @@ import { menuTemplate } from './menu.js';
 import { ProjectService } from './projects.js';
 import { sanitizePaneSizes, StateStore, type WindowBounds } from './store.js';
 import { sanitizeSettings, type AppSettings, type ProjectSettings } from '../shared/settings.js';
-import { DEFAULT_VIEW, sanitizeView, stepScale, type ViewSettings } from '../shared/view.js';
+import { sanitizeView, type ViewSettings } from '../shared/view.js';
 
 const dev = !app.isPackaged;
 /** Automated runs: an off-screen, inactive window (pdf.js and rAF are throttled for hidden windows, §10). */
@@ -254,7 +254,8 @@ async function rebuildMenu(): Promise<void> {
       command: (c) => send('command', c),
       toggleView: (key) => void setView({ [key]: !store.state.view[key] }),
       toggleLayout: () => void setView({ layout: store.state.view.layout === 'single' ? 'multi' : 'single' }),
-      scale: (step) => void setView({ epubScale: step === 0 ? DEFAULT_VIEW.epubScale : stepScale(store.state.view.epubScale, step) }),
+      // The renderer knows which pane has the focus (text or source).
+      scale: (step) => send('command', { type: 'scale', step }),
       setLanguage: (s) => void setLanguage(s),
       setSettings: (patch) => void setSettings(patch),
       setProjectSettings: (patch) => void setProjectSettings(patch),

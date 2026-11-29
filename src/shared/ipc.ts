@@ -221,6 +221,8 @@ export type MenuCommand =
   | { type: 'bold' }
   | { type: 'previousParagraph' }
   | { type: 'nextParagraph' }
+  // View → Larger / Smaller / Actual text size: the renderer applies it to the pane with the focus.
+  | { type: 'scale'; step: 1 | -1 | 0 }
   // PDF commands (§9); their keys are handled in the renderer too.
   | { type: 'pdf'; action: PdfAction };
 

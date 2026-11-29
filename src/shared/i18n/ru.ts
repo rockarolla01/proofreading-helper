@@ -218,6 +218,7 @@ export const ru = {
   'status.diagnostic': 'Строка {line}: {message}',
   'status.paragraph': 'Абзац {index} из {count}',
   'status.scale': 'Текст {percent} %',
+  'status.sourceScale': 'Код {percent} %',
   'status.singleLine': 'В одну строку',
   'status.pending.italicOn': 'Дальше: курсив',
   'status.pending.italicOff': 'Дальше: без курсива',

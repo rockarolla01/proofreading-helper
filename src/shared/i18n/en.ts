@@ -215,6 +215,7 @@ export const en = {
   'status.diagnostic': 'Line {line}: {message}',
   'status.paragraph': 'Paragraph {index} / {count}',
   'status.scale': 'Text {percent}%',
+  'status.sourceScale': 'Source {percent}%',
   'status.singleLine': 'Single-line',
   'status.pending.italicOn': 'Next text: italic',
   'status.pending.italicOff': 'Next text: not italic',

@@ -530,7 +530,7 @@ button.icon {
   flex: 1;
   min-block-size: 0;
   background: #fff;
-  --source-font-size: 12.5px;
+  --source-font-size: calc(12.5px * var(--source-scale, 1));
 }
 .source-editor .cm-gutters {
   background: var(--bg);

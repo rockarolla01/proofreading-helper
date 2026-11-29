@@ -1,5 +1,13 @@
 # Changelog
 
+## Text and source size (2026-11-29)
+
+- **Ctrl+wheel** over the text pane or the source pane makes that pane's text larger or smaller (over the PDF it
+  zooms, as before). The source pane has its own size now, stored in `app-state.json` (`view.sourceScale`) and shown
+  in the status bar when it is not 100 %.
+- **Ctrl+= / Ctrl+- / Ctrl+0** and *View → Larger / Smaller / Actual text size* change the pane with the focus: the
+  source while you type there, otherwise the text pane.
+
 ## Settings (2026-11-29)
 
 A new *Settings* menu; the settings are kept between sessions.

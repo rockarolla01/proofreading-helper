@@ -253,7 +253,7 @@ D26–D29.
 | Ctrl+J | PDF to the caret's printed page |
 | Ctrl+↑ / Ctrl+↓ | Previous / next paragraph |
 | Ctrl+PgUp / Ctrl+PgDn | Previous / next document |
-| Ctrl+= / Ctrl+- / Ctrl+0 | EPUB display scale: larger / smaller / 100 % |
+| Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+wheel | Text or source display scale (separate): larger / smaller / 100 % |
 | Ctrl+L | Toggle single-line / multi-line |
 | Ctrl+D | New bookmark |
 | Ctrl+Shift+8 | Show invisibles |

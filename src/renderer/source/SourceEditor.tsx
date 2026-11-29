@@ -15,10 +15,13 @@ export type EditorHost = HTMLDivElement & { epwView?: EditorView };
 export function SourceEditor({
   session,
   doc,
+  scale,
   onCaret,
 }: {
   session: Session;
   doc: SessionDoc;
+  /** Display scale of this pane (`ViewSettings.sourceScale`). */
+  scale: number;
   /** The person moved the caret in the source (caret linking source → text, §8). */
   onCaret?: (offset: number) => void;
 }) {
@@ -80,7 +83,28 @@ export function SourceEditor({
     shownParse.current = null;
   }, [i18n, session]);
 
-  // Show this document's state: after a switch, a reload, or a restore.
+  // A size change keeps the caret's line where it is on screen, or else the top line.
+  const shownScale = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const v = view.current;
+    const el = host.current;
+    if (!v || !el || shownScale.current === scale) return;
+    const first = shownScale.current === null;
+    shownScale.current = scale;
+    const box = v.scrollDOM.getBoundingClientRect();
+    const head = v.state.selection.main.head;
+    const caret = first ? null : v.coordsAtPos(head);
+    const anchor =
+      caret && caret.bottom > box.top && caret.top < box.bottom
+        ? { pos: head, offset: caret.top - box.top }
+        : { pos: v.lineBlockAtHeight(v.scrollDOM.scrollTop).from, offset: 0 };
+    el.style.setProperty('--source-scale', String(scale));
+    if (first) return;
+    v.requestMeasure();
+    v.dispatch({ effects: EditorView.scrollIntoView(anchor.pos, { y: 'start', yMargin: Math.max(0, anchor.offset) }) });
+  }, [scale]);
+
+    // Show this document's state: after a switch, a reload, or a restore.
   useLayoutEffect(() => {
     const v = view.current;
     if (!v) return;
