@@ -125,6 +125,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     { type: 'separator' },
     check('linkToSource', t.t('menu.view.linkToSource')),
     check('linkToVisual', t.t('menu.view.linkToVisual')),
+    check('highlightWord', t.t('menu.view.highlightWord')),
   ];
 
   // Project settings: radio items, disabled without a project. Element names are shown as markup, untranslated.

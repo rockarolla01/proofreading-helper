@@ -22,6 +22,8 @@ export interface ViewSettings {
   linkToSource: boolean;
   /** Source caret → highlight and scroll to the paragraph in the text pane. */
   linkToVisual: boolean;
+  /** Highlight the word at the caret in both the text and the source pane, whichever pane has the caret. */
+  highlightWord: boolean;
   /** PDF: Alt+↑ / Alt+↓ scroll by this much, in page heights (about one printed line once tuned with Alt+[ / ]). */
   pdfStep: number;
   /** PDF: a translucent band at a fixed height of the viewport, one step high. */
@@ -38,6 +40,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   blockLabels: false,
   linkToSource: true,
   linkToVisual: true,
+  highlightWord: true,
   pdfStep: DEFAULT_PDF_STEP,
   readingGuide: false,
   followCaret: false,
@@ -66,7 +69,7 @@ export function scalePatch(v: ViewSettings, key: ScaleKey, step: 1 | -1 | 0): Pi
 /** Ctrl+wheel: one scale step per this many pixels of wheel movement (a mouse notch is about 100). */
 export const WHEEL_STEP_PX = 50;
 
-export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual' | 'readingGuide' | 'followCaret';
+export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual' | 'highlightWord' | 'readingGuide' | 'followCaret';
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -81,7 +84,7 @@ export function sanitizeView(raw: unknown, base: ViewSettings = DEFAULT_VIEW): V
   if (raw.layout === 'multi' || raw.layout === 'single') v.layout = raw.layout;
   const step = raw.pdfStep;
   if (typeof step === 'number' && Number.isFinite(step)) v.pdfStep = Math.min(MAX_STEP, Math.max(MIN_STEP, step));
-  for (const k of ['showInvisibles', 'blockLabels', 'linkToSource', 'linkToVisual', 'readingGuide', 'followCaret'] as const) {
+  for (const k of ['showInvisibles', 'blockLabels', 'linkToSource', 'linkToVisual', 'highlightWord', 'readingGuide', 'followCaret'] as const) {
     if (typeof raw[k] === 'boolean') v[k] = raw[k];
   }
   return v;

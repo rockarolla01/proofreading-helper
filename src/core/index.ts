@@ -8,6 +8,7 @@ export * from './epub/package.js';
 export * from './epub/path.js';
 export * from './projection/types.js';
 export { project, inlinePath, isBlockish, OBJECT_REPLACEMENT } from './projection/project.js';
+export { wordAtSource, wordSourceRanges, type WordSpan } from './projection/word.js';
 export * from './position/position.js';
 export type { EditContext, EditResult, Selection, Mark, NewTags } from './edit/common.js';
 export { DEFAULT_NEW_TAGS } from './edit/common.js';

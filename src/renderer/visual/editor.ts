@@ -34,6 +34,11 @@ import { decoration, syncBlocks } from './render.js';
 
 export type EditKind = 'type' | 'delete' | 'paste' | 'format' | 'split' | 'merge';
 
+/** The CSS highlight (`::highlight(caret-word)`) of the word at the caret. */
+const WORD_HIGHLIGHT = 'caret-word';
+
+const highlights = (): HighlightRegistry | null => (typeof CSS !== 'undefined' && CSS.highlights ? CSS.highlights : null);
+
 export interface VisualStatus {
   /** Index of the current block, or -1. */
   blockIndex: number;
@@ -101,10 +106,16 @@ export class VisualEditor {
 
   dispose(): void {
     for (const f of this.cleanup) f();
+    this.showWord(null);
   }
 
   get projection(): Projection | null {
     return this.ctx?.projection ?? null;
+  }
+
+  /** The source text the projection shown was made from; it lags behind the source while a parse is pending. */
+  get source(): string | null {
+    return this.ctx?.source ?? null;
   }
 
   // ------------------------------------------------------------------ showing
@@ -137,6 +148,8 @@ export class VisualEditor {
   private render(force: boolean): void {
     this.ghost = null;
     this.selectedAtom = null;
+    // The word's DOM range may be gone; the caller shows the word again for the new rendering.
+    this.showWord(null);
     if (!this.ctx) {
       this.root.replaceChildren();
       return;
@@ -349,6 +362,26 @@ export class VisualEditor {
       el.append(this.ghost);
     }
     this.report();
+  }
+
+  /**
+   * Highlight the word at the caret (§8), display offsets `[start, end)` in a block, or nothing. Drawn with the
+   * CSS Custom Highlight API, so the rendered DOM (and the selection in it) is not touched.
+   */
+  showWord(w: { blockIndex: number; start: number; end: number } | null): void {
+    const reg = highlights();
+    if (!reg) return;
+    const el = w ? this.blockEl(w.blockIndex) : null;
+    if (!w || !el || w.end <= w.start) {
+      reg.delete(WORD_HIGHLIGHT);
+      return;
+    }
+    const a = offsetToDom(el, w.start, 'before');
+    const b = offsetToDom(el, w.end, 'after');
+    const range = document.createRange();
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset);
+    reg.set(WORD_HIGHLIGHT, new Highlight(range));
   }
 
   /**

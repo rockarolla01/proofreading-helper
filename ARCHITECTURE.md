@@ -383,7 +383,7 @@ reports an external change instead of overwriting it.
 `%APPDATA%\EpubProofreader\`:
 - `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
   id, recent projects, UI language (§4.1), global view settings `view: { epubScale, sourceScale, layout: 'multi' | 'single',
-  showInvisibles, blockLabels, linkToSource, linkToVisual, pdfStep, readingGuide, followCaret }`
+  showInvisibles, blockLabels, linkToSource, linkToVisual, highlightWord, pdfStep, readingGuide, followCaret }`
   (`src/shared/view.ts`). Main owns them (the View menu
   shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`. Global settings
   `settings: { autosave }` (`src/shared/settings.ts`), shown in the Settings menu, the same way: `setSettings` /
@@ -559,6 +559,12 @@ caret is kept by logical position.
 - **Current block** is highlighted, and so is its source range in CodeMirror.
 - **Caret linking**: visual caret → CodeMirror selection at the mapped source offset, scrolled into view (focus stays in
   the visual editor). CodeMirror caret → highlight and scroll to the containing block. Each direction can be switched off.
+- **Word at the caret** (*View → Highlight the word at the caret*, on by default): the caret of either pane, as a source
+  offset, picks a word (`core/projection/word.ts`: letters, digits and marks; apostrophes, soft hyphens and zero-width
+  joiners inside a word; the word on the right of the caret first; none inside a tag). It is highlighted in both
+  panes: in the text pane with the CSS Custom Highlight API (`::highlight(caret-word)`, no DOM change), in CodeMirror
+  by a decoration per source piece (a word across `<i>` has several), mapped through edits. While the text pane's
+  parse lags behind source edits, both highlights stay put until the new parse is shown, then follow the caret.
 - **Show invisibles** toggle: NBSP (and figure / narrow NBSP) are shaded; soft hyphens and zero-width characters
   get a thin mark. Tabs never display: they are XML whitespace and collapse into spaces (§5.3).
 - **Block labels** (optional): each block's element and classes (`p.letterSignature1`) in the margin.
