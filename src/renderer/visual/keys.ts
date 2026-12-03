@@ -29,7 +29,9 @@ export type Shortcut =
   | 'scaleReset'
   | 'toggleInvisibles'
   | 'save'
-  | 'saveAll';
+  | 'saveAll'
+  | 'addErratum'
+  | 'errataList';
 
 /** The shortcut letter or digit: `e.key` when it is Latin, else the physical key from `e.code`. */
 export function shortcutKey(e: Pick<KeyLike, 'key' | 'code'>): string {
@@ -48,6 +50,7 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
   if (e.shiftKey) {
     if (k === 'z') return 'redo';
     if (k === 's') return 'saveAll';
+    if (k === 'e') return 'errataList';
     // Ctrl+Shift+8 (Ctrl+* on US layouts): the physical key, whatever the layout puts on it.
     if (e.code === 'Digit8' || k === '*') return 'toggleInvisibles';
     // Ctrl+Shift+= is Ctrl++ on many layouts.
@@ -61,6 +64,8 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
       return 'redo';
     case 's':
       return 'save';
+    case 'e':
+      return 'addErratum';
     case 'i':
       return 'italic';
     case 'b':

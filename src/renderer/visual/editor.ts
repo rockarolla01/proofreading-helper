@@ -384,6 +384,24 @@ export class VisualEditor {
     reg.set(WORD_HIGHLIGHT, new Highlight(range));
   }
 
+  /** The selection as source offsets `[anchor, head]`, while the text pane has it; else `null`. */
+  sourceSelection(): { anchor: number; head: number } | null {
+    const proj = this.projection;
+    const sel = this.readSelection();
+    if (!proj || !sel) return null;
+    const anchor = positionToSource(proj, sel.anchor);
+    const head = positionToSource(proj, sel.head);
+    return anchor === null || head === null ? null : { anchor, head };
+  }
+
+  /** Select a range (going to an errata entry, §8.1): focus, select, and scroll it into view. */
+  selectRange(sel: Selection): void {
+    if (!this.ctx) return;
+    this.focus();
+    this.select(sel);
+    this.revealCaret();
+  }
+
   /**
    * The source caret moved (caret linking source → text, §8): highlight the block and scroll it into view.
    * The text pane's own selection is left alone; focus stays in the source.

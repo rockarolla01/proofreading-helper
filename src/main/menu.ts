@@ -181,6 +181,9 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
         { type: 'separator' },
         { label: t.t('menu.edit.italic'), enabled: p, click: () => h.command({ type: 'italic' }), ...shown('CommandOrControl+I') },
         { label: t.t('menu.edit.bold'), enabled: p, click: () => h.command({ type: 'bold' }), ...shown('CommandOrControl+B') },
+        { type: 'separator' },
+        { label: t.t('menu.edit.addErratum'), enabled: p, click: () => h.command({ type: 'addErratum' }), ...shown('CommandOrControl+E') },
+        { label: t.t('menu.edit.errataList'), enabled: p, click: () => h.command({ type: 'errataList' }), ...shown('CommandOrControl+Shift+E') },
       ],
     },
     {
@@ -204,5 +207,19 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
         { label: t.t('menu.help.about'), click: () => h.about() },
       ],
     },
+  ];
+}
+
+/**
+ * The context menu of the text and source panes. Cut, copy and paste are the browser's (the text pane handles
+ * their events itself); *Add to errata list* is reported back to the renderer through `onErratum`.
+ */
+export function editMenuTemplate(t: Translator, errata: boolean, onErratum: () => void): MenuItemConstructorOptions[] {
+  return [
+    { label: t.t('menu.edit.cut'), role: 'cut' },
+    { label: t.t('menu.edit.copy'), role: 'copy' },
+    { label: t.t('menu.edit.paste'), role: 'paste' },
+    { type: 'separator' },
+    { label: t.t('menu.edit.addErratum'), enabled: errata, click: onErratum, accelerator: 'CommandOrControl+E', registerAccelerator: false },
   ];
 }

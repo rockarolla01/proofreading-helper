@@ -574,6 +574,35 @@ caret is kept by logical position.
   the previous / next block.
 - The current block's source range is highlighted in CodeMirror by a decoration mapped through edits.
 
+### 8.1. Errata list
+
+A list of misprints noted while reading, kept in the project file (`projects/<id>.json`, `errata`). It never changes
+the EPUB; it is a record the proofreader can copy into an errata page.
+
+- **Adding**: select a word or a few words in either pane, or just put the caret in a word, and press **Ctrl+E**
+  (*Edit → Add to errata list*, or right-click → *Add to errata list*). The pane with the focus decides which
+  selection counts (the source while it has the focus, else the text pane). The right-click menu is native (main,
+  `showEditMenu`): *Cut / Copy / Paste / Add to errata list*, the last disabled when there is no text to add.
+- **The text** (`core/errata/errata.ts`, `erratumTextAt`): the selection's source offsets are mapped to display
+  positions; spaces and markers at its edges are dropped, page markers inside it are not text, a selection across
+  blocks joins them with one space. An empty selection takes the word at the caret (§8, `wordAtSource`). Nothing to
+  add (only spaces, inside a tag), or a text pane behind the source (§3.2): a message in the status bar instead.
+  At most 500 characters.
+- **The page**: the printed page of the anchor before the text's first character, in its document or an earlier one
+  (the same rule as Ctrl+J, §9). It is shown in the dialog and can be changed or cleared.
+- **The dialog** shows the document, the text with up to three words of context on each side (the spacing next to
+  the text is kept: `Venus` + `! Even the`), the page, the **corrected text** (prefilled with the original, selected,
+  focused, so typing replaces it) and an optional note. Enter adds the entry; Esc cancels; the focus goes back to
+  where it was.
+- **The list** (**Ctrl+Shift+E**, *Edit → Errata list…*): entries in book order (spine, then position), each with
+  *Go to* (switches to its document and selects the text in the text pane; caret linking selects it in the source),
+  *Edit* (page, correction, note) and *Remove*. *Copy as text* puts one line per entry on the clipboard,
+  grouped by document (`Page 8: over past [granduer] ⇒ grandeur`). There is deliberately no markup export: how an
+  errata page is structured (grouping, wording, links) is the proofreader's decision. The clipboard is written by main (`writeClipboard`), which works when the window is not
+  focused.
+- **Stored position**: the start and end as logical positions (§5.5, block `id` first, then index), so *Go to* still
+  finds the text after edits elsewhere in the document; an entry whose document has left the book says so.
+
 ## 9. PDF viewer details
 
 - **File access**: pdf.js gets the PDF through a **`PDFDataRangeTransport` fed by IPC**. Main reads the requested
@@ -720,3 +749,4 @@ caret is kept by logical position.
 | D29 | Calibrating a single page among spreads also starts spreads again at the next page on the next sheet | In the reference scan pages scanned alone (99, 303) sit next to plates and spreads resume right after them; this halves the calibrations there, and a wrong guess is corrected by calibrating again (Phase 5, page-map check). |
 | D30 | Autosave can be switched off; then documents with unsaved changes are marked `*` and closing offers *Save* | Some people want to decide when the EPUB is written. The recovery journal still runs, so switching autosave off costs no crash safety (Settings). |
 | D31 | Global settings for how the person works, project settings for the book's markup conventions | Autosave and the language are personal; `<i>` vs `<em>` depends on the book, and a person may proofread books with different conventions (Settings). |
+| D32 | The errata list is project data, never EPUB content; it is copied as plain text only | Writing an errata page is an edit the proofreader makes deliberately (the visual and source editors), structured as they choose; the app generates no errata markup, and the EPUB keeps one write path (§6.2) (Errata list). |

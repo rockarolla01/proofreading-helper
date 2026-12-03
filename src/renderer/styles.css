@@ -684,3 +684,95 @@ button.icon {
 .diff .removed::before {
   content: '−';
 }
+
+/* ---------- errata list (§8.1) */
+.erratum-dialog {
+  inline-size: min(560px, 90vw);
+}
+.erratum-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+.erratum-facts dt {
+  font-weight: 600;
+}
+.erratum-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.erratum-dialog .hint {
+  margin-block: 0 4px;
+}
+.erratum-original,
+.errata td:nth-child(3) {
+  font-family: var(--serif);
+}
+.erratum-context {
+  color: var(--muted);
+}
+.erratum-dialog mark,
+.errata mark {
+  background: rgba(255, 213, 79, 0.55);
+  color: inherit;
+  font-weight: 600;
+}
+.errata-dialog {
+  inline-size: min(1000px, 94vw);
+}
+.errata-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-inline-start: 8px;
+}
+.errata-scroll {
+  max-block-size: 60vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+.errata {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+.errata th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--panel);
+}
+.errata th,
+.errata td {
+  padding-block: 4px;
+  padding-inline: 8px;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.errata td:first-child,
+.errata td:nth-child(2) {
+  white-space: nowrap;
+}
+.errata-correction {
+  font-family: var(--serif);
+  font-weight: 600;
+}
+.errata-actions {
+  white-space: nowrap;
+  text-align: end;
+}
+.errata-actions button + button {
+  margin-inline-start: 4px;
+}
+.errata-empty {
+  color: var(--muted);
+  max-inline-size: 60ch;
+}
+.errata-message {
+  margin-inline-end: auto;
+  align-self: center;
+  color: var(--muted);
+}

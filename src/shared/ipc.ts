@@ -2,6 +2,7 @@
  * The single typed interface between main and renderer (ARCHITECTURE §4). The preload script exposes exactly
  * these calls as `window.epw`; the renderer has no other access to Node or the file system.
  */
+import type { Erratum } from '../core/errata/errata.js';
 import type { PageMap } from '../core/pagemap/pagemap.js';
 import type { MessageKey } from './i18n/index.js';
 import type { PdfAction, PdfView } from './pdf.js';
@@ -47,6 +48,8 @@ export interface OpenedProject {
   pageMap: PageMap;
   /** This project's settings (the elements Ctrl+I / Ctrl+B insert). */
   settings: ProjectSettings;
+  /** The errata list (§8.1), in the order it was stored. */
+  errata: Erratum[];
 }
 
 /** The open project's PDF, for pdf.js's range transport (§9): its size and its first bytes. */
@@ -187,6 +190,15 @@ export interface Api {
   setPdfView(projectId: string, view: PdfView): Promise<void>;
   /** Store a changed page map (calibration, a removed segment); returns it as stored. */
   setPageMap(projectId: string, map: PageMap): Promise<PageMap>;
+  /** Store the changed errata list (§8.1); returns it as stored (`null`: that project is not open). */
+  setErrata(projectId: string, list: Erratum[]): Promise<Erratum[] | null>;
+  /**
+   * The context menu of the text and source panes: Cut, Copy, Paste and *Add to errata list* (`errata`: enabled).
+   * Resolves with the command chosen that the renderer handles, or `null`.
+   */
+  showEditMenu(options: { errata: boolean }): Promise<'addErratum' | null>;
+  /** Put plain text on the clipboard (works while the window is not focused, unlike `navigator.clipboard`). */
+  writeClipboard(text: string): Promise<void>;
 }
 
 /** Main → renderer events. */
@@ -221,6 +233,9 @@ export type MenuCommand =
   | { type: 'bold' }
   | { type: 'previousParagraph' }
   | { type: 'nextParagraph' }
+  // The errata list (§8.1).
+  | { type: 'addErratum' }
+  | { type: 'errataList' }
   // View → Larger / Smaller / Actual text size: the renderer applies it to the pane with the focus.
   | { type: 'scale'; step: 1 | -1 | 0 }
   // PDF commands (§9); their keys are handled in the renderer too.
@@ -260,6 +275,9 @@ export const API_METHODS = [
   'pdfStats',
   'setPdfView',
   'setPageMap',
+  'setErrata',
+  'showEditMenu',
+  'writeClipboard',
 ] as const satisfies readonly (keyof Api)[];
 
 // Every Api method is listed exactly once (compile-time check).
