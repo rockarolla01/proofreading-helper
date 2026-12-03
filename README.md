@@ -23,6 +23,10 @@ The first start shows *No project open*. *New project…* asks for a name, the s
 folder (the one that contains `META-INF/container.xml`). For the reference book that is
 `..\lovecraft-selected-letters-epub\lovecraft-selected-letters-1\src` with a PDF from `pdf_source\`.
 
+A project can hold several scans of the book (another edition, the plates scanned apart). The list at the left of
+the PDF toolbar chooses the one shown; **+** adds a scan, **×** removes the one shown from the project (the file is
+never deleted). The *PDF* menu has the same. Each scan keeps its own place and its own page map.
+
 Both the text pane (middle) and the source pane (bottom) are editable. They edit the same text: the text pane turns
 each keystroke into a minimal change of the XHTML source, so markup it doesn't touch stays byte for byte, and the two
 panes share one undo history. Edits are saved automatically 1.5 s after you stop typing, when you switch documents,

@@ -292,9 +292,10 @@ describe('Phase 5 PDF viewer (E2E)', () => {
     const exited = new Promise<void>((r) => app.process().once('exit', () => r()));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await exited;
-    const stored = JSON.parse(await readFile(path.join(userData, 'projects', `${projectId}.json`), 'utf8')) as { pdfView: unknown; pageMap: { segments: unknown[] } };
-    expect(stored.pdfView).toEqual(before);
-    expect(stored.pageMap.segments).toEqual([
+    const stored = JSON.parse(await readFile(path.join(userData, 'projects', `${projectId}.json`), 'utf8')) as { pdfs: { view: unknown; pageMap: { segments: unknown[] } }[] };
+    expect(stored.pdfs).toHaveLength(1);
+    expect(stored.pdfs[0]!.view).toEqual(before);
+    expect(stored.pdfs[0]!.pageMap.segments).toEqual([
       { fromLabel: '30', pdfIndexOffset: 3, pagesPerSheet: 2 },
       { fromLabel: '34', pdfIndexOffset: 4, pagesPerSheet: 2 },
     ]);
@@ -303,5 +304,87 @@ describe('Phase 5 PDF viewer (E2E)', () => {
     await drawn(12);
     expect((await viewer()).view).toEqual(before);
     expect(await sha(pdf)).toBe(pdfHash);
+  });
+
+  test('several scans: added, switched (each keeps its place and page map), removed; none left', async () => {
+    const plates = path.join(dir, 'plates.pdf');
+    await writeFile(plates, makePdf(Array.from({ length: 7 }, () => ({ width: 400, height: 560 }))));
+    const hashes = [await sha(pdf), await sha(plates)];
+    // The file dialog answers with the given file.
+    const answer = (file: string) =>
+      app.evaluate(({ dialog }, f) => {
+        dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [f] })) as unknown as typeof dialog.showOpenDialog;
+      }, file);
+    const count = (n: number) => page.waitForFunction((t) => document.querySelector('.pdf-page-count')?.textContent === t, `/ ${n}`, { timeout: 20_000 });
+    const scans = () => page.$$eval('.pdf-scan-select option', (os) => os.map((o) => [o.textContent, (o as HTMLOptionElement).selected]));
+
+    await answer(plates);
+    await page.click('[data-action="addScan"]');
+    await count(7);
+    expect(await scans()).toEqual([
+      ['scan.pdf', false],
+      ['plates.pdf', true],
+    ]);
+    expect(await notice()).toBe('Scan added: plates.pdf');
+    // Its own page map: empty.
+    await page.click('[data-action="pageMap"]');
+    await page.waitForSelector('.page-map-dialog .page-map-empty');
+    await page.keyboard.press('Escape');
+    await page.fill('.pdf-page-input', '4');
+    await page.press('.pdf-page-input', 'Enter');
+    expectColor(await drawn(3), 3);
+    // Back to the first scan: where it was left.
+    await page.selectOption('.pdf-scan-select', { label: 'scan.pdf' });
+    await count(40);
+    expectColor(await drawn(12), 12);
+    // Adding the same file again only shows it, where it was left.
+    await page.click('[data-action="addScan"]');
+    await count(7);
+    expect(await notice()).toBe('plates.pdf is already one of the scans.');
+    expect(await page.$$eval('.pdf-scan-select option', (os) => os.length)).toBe(2);
+    expectColor(await drawn(3), 3);
+    // The first scan's page map still places its pages.
+    await page.selectOption('.pdf-scan-select', { label: 'scan.pdf' });
+    await count(40);
+    await page.selectOption('.document-select', DOC);
+    await page.waitForFunction((h) => document.querySelector('.status-path')?.textContent === h, DOC);
+    await page.waitForSelector('.visual .block');
+    await sourceCaretAfter('<a id="page42"></a>');
+    await page.keyboard.press('Control+KeyJ');
+    expectColor(await drawn(25), 25);
+
+    // Remove: asked first; Escape keeps it.
+    await page.selectOption('.pdf-scan-select', { label: 'plates.pdf' });
+    await count(7);
+    await page.click('[data-action="removeScan"]');
+    await page.waitForSelector('.remove-scan-dialog');
+    expect(await page.textContent('.remove-scan-dialog p')).toContain('plates.pdf');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.remove-scan-dialog', { state: 'detached' });
+    expect(await page.$$eval('.pdf-scan-select option', (os) => os.length)).toBe(2);
+    await page.click('[data-action="removeScan"]');
+    await page.click('.remove-scan-dialog [data-action="confirmRemove"]');
+    await count(40);
+    expect(await scans()).toEqual([['scan.pdf', true]]);
+    expect(await notice()).toBe('Scan removed from the project: plates.pdf');
+
+    // The last one too: the pane offers to add one. A restart keeps it that way.
+    await page.click('[data-action="removeScan"]');
+    await page.click('.remove-scan-dialog [data-action="confirmRemove"]');
+    await page.waitForSelector('.pdf-no-scan');
+    expect(await page.$('.pdf-scan-select')).toBeNull();
+    expect(await page.isDisabled('[data-action="pageMap"]')).toBe(true);
+    const exited = new Promise<void>((r) => app.process().once('exit', () => r()));
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+    await exited;
+    const stored = JSON.parse(await readFile(path.join(userData, 'projects', `${projectId}.json`), 'utf8')) as { pdfs: unknown[]; currentPdfId: unknown };
+    expect([stored.pdfs, stored.currentPdfId]).toEqual([[], null]);
+    await launch();
+    await page.waitForSelector('.workspace .pdf-no-scan');
+    await answer(pdf);
+    await page.click('.pdf-no-scan button');
+    await count(40);
+    expectColor(await drawn(0), 0); // added anew: from the start, with an empty page map
+    expect([await sha(pdf), await sha(plates)]).toEqual(hashes);
   });
 });

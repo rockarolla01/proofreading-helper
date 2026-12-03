@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Transaction } from '@codemirror/state';
 import {
   calibrate,
+  DEFAULT_ANCHOR_PATTERN,
   erratumTextAt,
   MAX_ERRATUM_TEXT,
   openDocument,
@@ -16,17 +17,18 @@ import {
 } from '../../core/index.js';
 import { ErrataDialog } from '../errata/ErrataDialog.js';
 import { ErratumDialog, type ErratumFields } from '../errata/ErratumDialog.js';
-import type { PdfAction } from '../../shared/pdf.js';
+import type { PdfAction, PdfView } from '../../shared/pdf.js';
 import { scalePatch, WHEEL_STEP_PX, type ScaleKey, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
 import { isSpread } from '../pdf/layout.js';
 import { PageMapDialog } from '../pdf/PageMapDialog.js';
-import { PdfPane, type PdfController } from '../pdf/PdfPane.js';
+import { PdfPane, scanName, type PdfController } from '../pdf/PdfPane.js';
+import { RemoveScanDialog } from '../pdf/RemoveScanDialog.js';
 import { setCaretWord, setCurrentBlock } from '../source/editor.js';
 import type { VisualEditor, VisualStatus } from '../visual/editor.js';
 import { matchPdfKey, matchShortcut } from '../visual/keys.js';
 import type { Diagnostic } from '../../core/types.js';
-import type { AppError, DocumentEntry, OpenedProject, PaneSizes } from '../../shared/ipc.js';
+import type { AppError, DocumentEntry, OpenedProject, PaneSizes, PdfSource } from '../../shared/ipc.js';
 import { contentOf, isDirty, saveStatus, type ConflictChoice, type Session, type SessionDoc } from '../session/session.js';
 import { SourceEditor } from '../source/SourceEditor.js';
 import { VisualView } from '../visual/VisualView.js';
@@ -36,6 +38,8 @@ import { errorText, useI18n } from './i18n.js';
 import { PaneLayout } from './PaneLayout.js';
 
 type Load = { href: string; error?: AppError };
+
+const NO_PAGE_MAP: PageMap = { anchorPattern: DEFAULT_ANCHOR_PATTERN, segments: [] };
 
 export function Workspace({
   opened,
@@ -68,7 +72,15 @@ export function Workspace({
   const [visual, setVisual] = useState<VisualStatus | null>(null);
   const editor = useRef<VisualEditor | null>(null);
   const pdf = useRef<PdfController | null>(null);
-  const [pageMap, setPageMap] = useState<PageMap>(opened.pageMap);
+  /** The book's scans; each has its own page map. The one shown is `scan`. */
+  const [scans, setScans] = useState<PdfSource[]>(opened.pdfs);
+  const [scanId, setScanId] = useState<string | null>(opened.currentPdfId);
+  const scan = scans.find((s) => s.id === scanId) ?? null;
+  /** Where each scan was left in this session (a switch back opens it there). */
+  const scanViews = useRef(new Map<string, PdfView>());
+  /** The scan the person is asked about removing. */
+  const [removing, setRemoving] = useState<PdfSource | null>(null);
+  const pageMap = scan?.pageMap ?? NO_PAGE_MAP;
   const [pageMapOpen, setPageMapOpen] = useState(false);
   /** The text caret as a source offset, from whichever pane moved it last (for Ctrl+J, Calibrate, follow). */
   const caret = useRef<{ href: string; offset: number } | null>(null);
@@ -159,12 +171,54 @@ export function Workspace({
     showLabel(a.label);
   };
 
+  /** Store the page map of the scan shown. */
   const storePageMap = async (next: PageMap) => {
-    setPageMap(next);
+    if (!scan) return;
+    const id = scan.id;
+    const put = (m: PageMap) => setScans((list) => list.map((s) => (s.id === id ? { ...s, pageMap: m } : s)));
+    put(next);
     try {
-      setPageMap(await api.setPageMap(opened.project.id, next));
+      put(await api.setPageMap(opened.project.id, id, next));
     } catch (e) {
       logError('store page map', e);
+    }
+  };
+
+  // ---------------------------------------------------------------- scans (§9)
+
+  const selectScan = (id: string) => {
+    if (id === scanId || !scans.some((s) => s.id === id)) return;
+    setScanId(id);
+    void api.selectPdf(opened.project.id, id).catch((e: unknown) => logError('select scan', e));
+  };
+
+  const addScan = async () => {
+    const file = await api.choosePdf();
+    if (!file) return;
+    const r = await api.addPdf(opened.project.id, file);
+    if (!r.ok) return notify(errorText(i18n, r.error));
+    const added = r.value;
+    const known = scans.some((s) => s.id === added.id);
+    if (!known) setScans((list) => [...list, added]);
+    setScanId(added.id);
+    notify(i18n.t(known ? 'pdf.notice.scanAlready' : 'pdf.notice.scanAdded', { name: scanName(added) }));
+  };
+
+  const removeScan = async (s: PdfSource) => {
+    setRemoving(null);
+    restoreFocus();
+    // The viewer closes first (the next scan, else the previous one, is shown), then main closes the file.
+    const i = scans.findIndex((x) => x.id === s.id);
+    const rest = scans.filter((x) => x.id !== s.id);
+    setScans(rest);
+    if (scanId === s.id) setScanId((rest[i] ?? rest[i - 1])?.id ?? null);
+    scanViews.current.delete(s.id);
+    try {
+      const r = await api.removePdf(opened.project.id, s.id);
+      if (r) setScanId(r.currentPdfId);
+      notify(i18n.t('pdf.notice.scanRemoved', { name: scanName(s) }));
+    } catch (e) {
+      logError('remove scan', e);
     }
   };
 
@@ -385,13 +439,22 @@ export function Workspace({
   const pdfAction = (a: PdfAction) => {
     if (a === 'toCaret') void toCaret();
     else if (a === 'calibrate') void calibrateHere();
-    else if (a === 'pageMap') setPageMapOpen(true);
-    else pdf.current?.run(a);
+    else if (a === 'pageMap') {
+      if (scan) setPageMapOpen(true);
+      else notify(i18n.t('pdf.notice.notOpen'));
+    } else if (a === 'addScan') void addScan().catch((e: unknown) => logError('add scan', e));
+    else if (a === 'removeScan') {
+      if (!scan) return;
+      rememberFocus();
+      setRemoving(scan);
+    } else pdf.current?.run(a);
   };
   // The key and menu listeners are subscribed once and call the latest handler.
   const pdfActionRef = useRef(pdfAction);
+  const selectScanRef = useRef(selectScan);
   useLayoutEffect(() => {
     pdfActionRef.current = pdfAction;
+    selectScanRef.current = selectScan;
   });
 
   // PDF keys work while the focus stays in an editor (§9). Capture phase, so the editors never see them (in
@@ -424,6 +487,7 @@ export function Workspace({
         if (c.type === 'undo' || c.type === 'redo' || c.type === 'italic' || c.type === 'bold' || c.type === 'previousParagraph' || c.type === 'nextParagraph') {
           editor.current?.command(c.type);
         } else if (c.type === 'pdf') pdfActionRef.current(c.action);
+        else if (c.type === 'selectScan') selectScanRef.current(c.id);
       }),
     [],
   );
@@ -552,10 +616,14 @@ export function Workspace({
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
           <PdfPane
             projectId={opened.project.id}
-            initialView={opened.pdfView}
+            scans={scans}
+            scan={scan}
+            viewOf={(s) => scanViews.current.get(s.id) ?? s.view}
             view={view}
             controllerRef={pdf}
             onAction={(a) => pdfAction(a)}
+            onSelectScan={selectScan}
+            onViewStored={(id, v) => scanViews.current.set(id, v)}
             onNotice={notify}
           />
         </section>
@@ -591,7 +659,17 @@ export function Workspace({
       </PaneLayout>
       <StatusBar href={href} doc={doc} visual={doc ? visual : null} view={view} notice={notice?.href === href ? notice.text : null} />
       {conflict && <ConflictDialog document={documentName(docs, href)} onChoose={resolve} />}
-      {pageMapOpen && <PageMapDialog map={pageMap} onChange={(m) => void storePageMap(m)} onClose={() => setPageMapOpen(false)} />}
+      {removing && (
+        <RemoveScanDialog
+          name={scanName(removing)}
+          onRemove={() => void removeScan(removing)}
+          onCancel={() => {
+            setRemoving(null);
+            restoreFocus();
+          }}
+        />
+      )}
+      {pageMapOpen && scan && <PageMapDialog map={pageMap} onChange={(m) => void storePageMap(m)} onClose={() => setPageMapOpen(false)} />}
       {adding && (
         <ErratumDialog
           mode="add"

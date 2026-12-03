@@ -76,4 +76,6 @@ export type PdfAction =
   | 'goToPage'
   | 'toCaret'
   | 'calibrate'
-  | 'pageMap';
+  | 'pageMap'
+  | 'addScan'
+  | 'removeScan';

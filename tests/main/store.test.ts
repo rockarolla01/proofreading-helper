@@ -147,7 +147,8 @@ describe('state store (ARCHITECTURE §6.5)', () => {
     expect(recent.map((r) => r.name)).toEqual(ids.slice(-MAX_RECENT).reverse().map((_, i) => `P${MAX_RECENT + 1 - i}`));
     expect(again.state.lastProjectId).toBe(ids[ids.length - 1]);
     const file = await readJson(path.join(dir, 'projects', `${ids[0]}.json`));
-    expect(file).toMatchObject({ schemaVersion: 1, name: 'P0', pageMap: { anchorPattern: '^page(.+)$', segments: [] }, bookmarks: [] });
+    expect(file).toMatchObject({ schemaVersion: 2, name: 'P0', pdfs: [{ path: 'C:\\b.pdf', pageMap: { anchorPattern: '^page(.+)$', segments: [] } }], bookmarks: [] });
+    expect((file as { currentPdfId: string }).currentPdfId).toBe((file as { pdfs: { id: string }[] }).pdfs[0]!.id);
   });
 
   test('missing project files are skipped in the recent list', async () => {

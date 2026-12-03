@@ -4,8 +4,8 @@ import path from 'node:path';
 import { sanitizeErrata, type Erratum } from '../core/errata/errata.js';
 import { DEFAULT_ANCHOR_PATTERN, sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
 import type { LogicalPosition } from '../core/position/position.js';
-import type { PaneSizes, ProjectSummary } from '../shared/ipc.js';
-import { DEFAULT_PDF_VIEW, sanitizePdfView, type PdfView } from '../shared/pdf.js';
+import type { PaneSizes, PdfSource, ProjectSummary } from '../shared/ipc.js';
+import { DEFAULT_PDF_VIEW, sanitizePdfView } from '../shared/pdf.js';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SETTINGS, sanitizeProjectSettings, sanitizeSettings, type AppSettings, type ProjectSettings } from '../shared/settings.js';
 import { DEFAULT_VIEW, sanitizeView, type ViewSettings } from '../shared/view.js';
 import { Debouncer, writeJsonAtomic } from './atomic.js';
@@ -16,7 +16,8 @@ import { Debouncer, writeJsonAtomic } from './atomic.js';
  */
 
 export const APP_STATE_VERSION = 1;
-export const PROJECT_VERSION = 1;
+/** 2: several scans (`pdfs`, `currentPdfId`) instead of `pdfPath`, `pdfView` and `pageMap`; version 1 files are read. */
+export const PROJECT_VERSION = 2;
 export const MAX_RECENT = 10;
 export const DEFAULT_PANE_SIZES: PaneSizes = [0.45, 0.3, 0.25];
 
@@ -48,14 +49,15 @@ export interface ProjectFile {
   schemaVersion: number;
   id: string;
   name: string;
-  pdfPath: string;
   epubRoot: string;
   createdAt: string;
   openedAt: string;
-  pageMap: PageMap;
+  /** The book's scans, in the order they were added; each has its own page map and view. */
+  pdfs: PdfSource[];
+  /** The scan shown in the PDF pane; `null` when the project has none. */
+  currentPdfId: string | null;
   /** Settings of this book's markup (the Settings menu): the elements Ctrl+I / Ctrl+B insert. */
   settings: ProjectSettings;
-  pdfView: PdfView;
   epubView: { position: LogicalPosition | null; scrollTopFraction: number };
   bookmarks: unknown[];
   /** The errata list (§8.1). */
@@ -108,18 +110,37 @@ function sanitizeAppState(raw: unknown): AppState {
   return s;
 }
 
+const PDF_ID = /^[a-z0-9-]{1,64}$/;
+
+/** A scan as stored; `null` when it has no id or path. */
+function sanitizePdfSource(raw: unknown): PdfSource | null {
+  if (!isObject(raw) || !str(raw.id) || !PDF_ID.test(raw.id) || !str(raw.path) || !raw.path) return null;
+  return { id: raw.id, path: raw.path, view: sanitizePdfView(raw.view), pageMap: sanitizePageMap(raw.pageMap) };
+}
+
+export function newPdfSource(pdfPath: string): PdfSource {
+  return { id: randomUUID(), path: pdfPath, view: { ...DEFAULT_PDF_VIEW }, pageMap: emptyPageMap() };
+}
+
+const emptyPageMap = (): PageMap => ({ anchorPattern: DEFAULT_ANCHOR_PATTERN, segments: [] });
+
 function sanitizeProject(raw: unknown, id: string): ProjectFile {
-  if (!isObject(raw) || !str(raw.name) || !str(raw.pdfPath) || !str(raw.epubRoot)) {
+  if (!isObject(raw) || !str(raw.name) || !str(raw.epubRoot)) {
     throw new StoreError('unreadable', `project ${id}: missing name or paths`);
   }
   const now = new Date().toISOString();
-  const p = newProjectFile({ id, name: raw.name, pdfPath: raw.pdfPath, epubRoot: raw.epubRoot }, now);
+  const p = newProjectFile({ id, name: raw.name, epubRoot: raw.epubRoot, pdfs: [] }, now);
   p.createdAt = str(raw.createdAt) ? raw.createdAt : now;
   p.openedAt = str(raw.openedAt) ? raw.openedAt : p.createdAt;
   // Fields later phases fill in are kept as they are when present.
-  p.pageMap = sanitizePageMap(raw.pageMap);
+  if (Array.isArray(raw.pdfs)) {
+    for (const s of raw.pdfs.map(sanitizePdfSource)) if (s && !p.pdfs.some((x) => x.id === s.id)) p.pdfs.push(s);
+  } else if (str(raw.pdfPath) && raw.pdfPath) {
+    // Version 1: one scan, its page map and view at the top level.
+    p.pdfs.push({ id: randomUUID(), path: raw.pdfPath, view: sanitizePdfView(raw.pdfView), pageMap: sanitizePageMap(raw.pageMap) });
+  }
+  p.currentPdfId = str(raw.currentPdfId) && p.pdfs.some((s) => s.id === raw.currentPdfId) ? raw.currentPdfId : (p.pdfs[0]?.id ?? null);
   p.settings = sanitizeProjectSettings(raw.settings);
-  p.pdfView = sanitizePdfView(raw.pdfView);
   if (isObject(raw.epubView)) {
     const pos = raw.epubView.position;
     if (isObject(pos) && str(pos.href) && finite(pos.blockIndex) && finite(pos.offset)) {
@@ -132,18 +153,17 @@ function sanitizeProject(raw: unknown, id: string): ProjectFile {
   return p;
 }
 
-export function newProjectFile(input: { id: string; name: string; pdfPath: string; epubRoot: string }, now: string): ProjectFile {
+export function newProjectFile(input: { id: string; name: string; epubRoot: string; pdfs: PdfSource[] }, now: string): ProjectFile {
   return {
     schemaVersion: PROJECT_VERSION,
     id: input.id,
     name: input.name,
-    pdfPath: input.pdfPath,
     epubRoot: input.epubRoot,
     createdAt: now,
     openedAt: now,
-    pageMap: { anchorPattern: DEFAULT_ANCHOR_PATTERN, segments: [] },
+    pdfs: input.pdfs,
+    currentPdfId: input.pdfs[0]?.id ?? null,
     settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
-    pdfView: { ...DEFAULT_PDF_VIEW },
     epubView: { position: null, scrollTopFraction: 0 },
     bookmarks: [],
     errata: [],
@@ -151,7 +171,7 @@ export function newProjectFile(input: { id: string; name: string; pdfPath: strin
 }
 
 export function summary(p: ProjectFile): ProjectSummary {
-  return { id: p.id, name: p.name, pdfPath: p.pdfPath, epubRoot: p.epubRoot, openedAt: p.openedAt };
+  return { id: p.id, name: p.name, epubRoot: p.epubRoot, openedAt: p.openedAt };
 }
 
 const PROJECT_ID = /^[a-z0-9-]{1,64}$/;
@@ -216,7 +236,7 @@ export class StateStore {
   }
 
   async createProject(input: { name: string; pdfPath: string; epubRoot: string }): Promise<ProjectFile> {
-    const file = newProjectFile({ id: randomUUID(), ...input }, new Date().toISOString());
+    const file = newProjectFile({ id: randomUUID(), name: input.name, epubRoot: input.epubRoot, pdfs: [newPdfSource(input.pdfPath)] }, new Date().toISOString());
     this.writeProject(file);
     await this.flushProject(file.id);
     return structuredClone(file);

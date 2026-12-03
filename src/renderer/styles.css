@@ -304,6 +304,18 @@ button.icon {
 .toolbar-gap {
   inline-size: 8px;
 }
+.pdf-scan-select {
+  flex: 0 1 260px;
+  min-inline-size: 80px;
+  padding-block: 3px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+.pdf-no-scan {
+  flex-direction: column;
+  gap: 8px;
+}
 .pdf-page-input {
   inline-size: 5ch;
   text-align: end;
