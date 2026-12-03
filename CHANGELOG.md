@@ -1,5 +1,18 @@
 # Changelog
 
+## Several scans (2026-12-03)
+
+- **A project can have several scans** of the book. The list at the left of the PDF toolbar chooses the one shown;
+  **+** adds a PDF (*PDF → Add scan…*), **×** removes the one shown from the project after asking (*PDF → Remove
+  scan…*); the file itself is never deleted. The scans are also listed at the top of the *PDF* menu.
+- **Each scan has its own page map and its own place**: calibrating one scan doesn't change another, and switching
+  back to a scan shows it where it was left. The scan shown is remembered between sessions.
+- A project with no scan left opens with *Add scan…* in the PDF pane.
+- **Project files** move to schema version 2 (`pdfs`, `currentPdfId`). Existing projects are read as they are: their
+  PDF, view and page map become the first scan.
+- **Tests**: 331 unit tests (adding, choosing, removing scans; version 1 files; the PDF menu's list), 39 E2E tests
+  (1 new: add, switch, add the same file again, remove after asking, none left, restart).
+
 ## Errata list (2026-11-29)
 
 - **Add to errata list**: select a word or a few words in the text or the source (or just put the caret in a word)

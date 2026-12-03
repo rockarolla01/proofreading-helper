@@ -22,7 +22,6 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
 export interface ProjectSummary {
   id: string;
   name: string;
-  pdfPath: string;
   epubRoot: string;
   /** ISO time of the last open. */
   openedAt: string;
@@ -43,13 +42,22 @@ export interface OpenedProject {
   documents: DocumentEntry[];
   /** The document to show: the last one viewed, else the first in the spine. */
   currentHref: string;
-  /** Where the PDF was left (§9), and the page map (§9). */
-  pdfView: PdfView;
-  pageMap: PageMap;
+  /** The book's scans (§9), each with its view and page map; the one shown, `null` when there is none. */
+  pdfs: PdfSource[];
+  currentPdfId: string | null;
   /** This project's settings (the elements Ctrl+I / Ctrl+B insert). */
   settings: ProjectSettings;
   /** The errata list (§8.1), in the order it was stored. */
   errata: Erratum[];
+}
+
+/** One scan of the book (§9): a PDF file, with its own page map and the place it was left at. */
+export interface PdfSource {
+  id: string;
+  /** Absolute path of the PDF file. */
+  path: string;
+  view: PdfView;
+  pageMap: PageMap;
 }
 
 /** The open project's PDF, for pdf.js's range transport (§9): its size and its first bytes. */
@@ -181,15 +189,22 @@ export interface Api {
   /** The renderer has saved what it could: the window may close now (answer to `closeRequested`). */
   closeWindow(): Promise<void>;
   log(level: 'info' | 'warn' | 'error', message: string): Promise<void>;
-  /** Open the project's PDF read-only (§6.1, §9). */
-  openPdf(projectId: string): Promise<Result<PdfOpened>>;
-  /** Bytes `[begin, end)` of the open project's PDF. */
-  readPdf(projectId: string, begin: number, end: number): Promise<Uint8Array>;
+  /** Open one of the project's scans read-only (§6.1, §9). */
+  openPdf(projectId: string, pdfId: string): Promise<Result<PdfOpened>>;
+  /** Bytes `[begin, end)` of a scan opened with `openPdf`. */
+  readPdf(projectId: string, pdfId: string, begin: number, end: number): Promise<Uint8Array>;
+  /** Reads of the scan shown now (`null`: not open). */
   pdfStats(): Promise<PdfReadStats | null>;
-  /** Where the PDF is now; stored in the project (debounced). */
-  setPdfView(projectId: string, view: PdfView): Promise<void>;
-  /** Store a changed page map (calibration, a removed segment); returns it as stored. */
-  setPageMap(projectId: string, map: PageMap): Promise<PageMap>;
+  /** Add a scan to the open project and show it; a file already in the project is shown instead of added twice. */
+  addPdf(projectId: string, path: string): Promise<Result<PdfSource>>;
+  /** Take a scan out of the project (the file stays); returns the scan shown now. */
+  removePdf(projectId: string, pdfId: string): Promise<{ currentPdfId: string | null } | null>;
+  /** The scan shown in the PDF pane; stored in the project. */
+  selectPdf(projectId: string, pdfId: string): Promise<void>;
+  /** Where a scan is now; stored in the project (debounced). */
+  setPdfView(projectId: string, pdfId: string, view: PdfView): Promise<void>;
+  /** Store a scan's changed page map (calibration, a removed segment); returns it as stored. */
+  setPageMap(projectId: string, pdfId: string, map: PageMap): Promise<PageMap>;
   /** Store the changed errata list (§8.1); returns it as stored (`null`: that project is not open). */
   setErrata(projectId: string, list: Erratum[]): Promise<Erratum[] | null>;
   /**
@@ -239,7 +254,9 @@ export type MenuCommand =
   // View → Larger / Smaller / Actual text size: the renderer applies it to the pane with the focus.
   | { type: 'scale'; step: 1 | -1 | 0 }
   // PDF commands (§9); their keys are handled in the renderer too.
-  | { type: 'pdf'; action: PdfAction };
+  | { type: 'pdf'; action: PdfAction }
+  // PDF → a scan of the list: show it.
+  | { type: 'selectScan'; id: string };
 
 /** Exposed by the preload script. */
 export interface Bridge extends Api {
@@ -273,6 +290,9 @@ export const API_METHODS = [
   'openPdf',
   'readPdf',
   'pdfStats',
+  'addPdf',
+  'removePdf',
+  'selectPdf',
   'setPdfView',
   'setPageMap',
   'setErrata',

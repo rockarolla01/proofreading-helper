@@ -390,10 +390,14 @@ reports an external change instead of overwriting it.
   `settingsChanged`.
 - `projects\<id>.json`:
   ```ts
-  { schemaVersion: 1, id, name, pdfPath, epubRoot,
-    pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
+  { schemaVersion: 2, id, name, epubRoot,
+    pdfs: {                       // the book's scans, in the order they were added (§9)
+      id, path,
+      view:    { pageIndex, topFraction, leftFraction, zoom: number | 'fit-width' | 'fit-page' },
+      pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
+    }[],
+    currentPdfId: string | null,  // the scan shown
     settings: { newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' } },   // Settings menu, "in this project"
-    pdfView:  { pageIndex, topFraction, leftFraction, zoom: number | 'fit-width' | 'fit-page' },
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],
     progress?: { [href]: number[] /* checked block indices */ } }
@@ -404,7 +408,8 @@ reports an external change instead of overwriting it.
   come with `OpenedProject.settings`; the renderer changes them with `setProjectSettings` and gets
   `projectSettingsChanged`. A new project starts with `<i>` / `<b>`.
 - All of them are written with the same temp-and-rename routine, debounced 1 s. Each file carries a schema version so
-  later migrations are possible.
+  later migrations are possible. Version 1 (one scan: `pdfPath`, `pdfView`, `pageMap` at the top level) is read as a
+  project with that one scan and written back as version 2.
 - Reading is forgiving: each field is checked on its own and an invalid one falls back to its default. A file that is
   not valid JSON is renamed to `*.corrupt-<time>` and kept. A file with a **newer** schema version is used read-only
   and never overwritten (a downgrade doesn't destroy newer data).
@@ -605,6 +610,16 @@ the EPUB; it is a record the proofreader can copy into an errata page.
 
 ## 9. PDF viewer details
 
+- **Scans** (D33): a project has a list of scans (`pdfs`), any number, none included; the PDF pane shows one
+  (`currentPdfId`), chosen in the list at the left of its toolbar or in the PDF menu. **+** (*PDF → Add scan…*) adds a
+  file and shows it; a file already in the list (paths compared case-insensitively on Windows) is only shown. **×**
+  (*PDF → Remove scan…*) asks first, since the scan's page map goes with it, then takes it out of the project and shows
+  the next scan, else the previous one; the file is closed, never deleted. With none, the pane offers *Add scan…*. A
+  new project starts with the scan chosen in *New project…*. Each scan has its **own view state and page map**: two
+  scans of a book seldom number their sheets alike. Main opens a scan the first time it is shown and keeps it open
+  until it is removed or the project closes; IPC calls name the scan (`openPdf(projectId, pdfId)`, `readPdf`,
+  `setPdfView`, `setPageMap`). The renderer keeps the views of this session, so a switch back opens a scan where it
+  was left.
 - **File access**: pdf.js gets the PDF through a **`PDFDataRangeTransport` fed by IPC**. Main reads the requested
   `[begin, end)` byte range with `fs` (file opened read-only) and sends it back. The first 1 MiB goes with the
   transport; then pdf.js requests 1 MiB chunks (`disableAutoFetch: true`, `disableStream: true`), so the 590 MB file is
@@ -750,3 +765,4 @@ the EPUB; it is a record the proofreader can copy into an errata page.
 | D30 | Autosave can be switched off; then documents with unsaved changes are marked `*` and closing offers *Save* | Some people want to decide when the EPUB is written. The recovery journal still runs, so switching autosave off costs no crash safety (Settings). |
 | D31 | Global settings for how the person works, project settings for the book's markup conventions | Autosave and the language are personal; `<i>` vs `<em>` depends on the book, and a person may proofread books with different conventions (Settings). |
 | D32 | The errata list is project data, never EPUB content; it is copied as plain text only | Writing an errata page is an edit the proofreader makes deliberately (the visual and source editors), structured as they choose; the app generates no errata markup, and the EPUB keeps one write path (§6.2) (Errata list). |
+| D33 | A project holds a list of scans, one shown at a time, each with its own page map and view; the errata page stays a printed page | Books get scanned more than once (editions, plates apart), and sheets are numbered differently in each scan, so one shared page map could not place both. The printed page of an erratum belongs to the book, not to a scan (Several scans). |

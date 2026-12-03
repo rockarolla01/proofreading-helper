@@ -46,16 +46,18 @@ describe('native menu', () => {
         t: createTranslator(PSEUDO_LOCALE),
         dev: true,
         hasProject: true,
-        recent: [{ id: 'a', name: 'R&D letters', pdfPath: '', epubRoot: '', openedAt: '' }],
+        recent: [{ id: 'a', name: 'R&D letters', epubRoot: '', openedAt: '' }],
         language: { setting: 'system', locale: PSEUDO_LOCALE, available: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Русский' }] },
         view: DEFAULT_VIEW,
         settings: DEFAULT_SETTINGS,
         projectSettings: DEFAULT_PROJECT_SETTINGS,
+        scans: [{ id: 's', name: 'scan & plates.pdf' }],
+        currentScanId: 's',
       },
       noop,
     );
     const all = labels(items);
-    const data = ['&1 R&&D letters', 'English', 'Русский'];
+    const data = ['&1 R&&D letters', 'English', 'Русский', '&1 scan && plates.pdf'];
     expect(all.filter((l) => !data.includes(l) && !(l.startsWith('[') && l.endsWith(']')))).toEqual([]);
     expect(all).toEqual(expect.arrayContaining(data));
   });
@@ -73,7 +75,7 @@ describe('native menu', () => {
 
   test('without a project, project commands are disabled; no recent → a disabled note', () => {
     const items = menuTemplate(
-      { t: createTranslator('en'), dev: false, hasProject: false, recent: [], language: { setting: 'en', locale: 'en', available: [] }, view: DEFAULT_VIEW, settings: DEFAULT_SETTINGS, projectSettings: null },
+      { t: createTranslator('en'), dev: false, hasProject: false, recent: [], language: { setting: 'en', locale: 'en', available: [] }, view: DEFAULT_VIEW, settings: DEFAULT_SETTINGS, projectSettings: null, scans: [], currentScanId: null },
       noop,
     );
     const file = items[0]!.submenu as Electron.MenuItemConstructorOptions[];
@@ -90,6 +92,40 @@ describe('native menu', () => {
     expect(settings.find((i) => i.label === '&Italic (Ctrl+I) in this project')!.enabled).toBe(false);
   });
 
+  test('PDF: the scans as radio items, the one shown checked; a click asks to show it', () => {
+    const calls: unknown[] = [];
+    const h = new Proxy({}, { get: (_t, name) => (arg: unknown) => calls.push([name, arg]) }) as MenuHandlers;
+    const model = {
+      t: createTranslator('en'),
+      dev: false,
+      hasProject: true,
+      recent: [],
+      language: { setting: 'en', locale: 'en', available: [] },
+      view: DEFAULT_VIEW,
+      settings: DEFAULT_SETTINGS,
+      projectSettings: DEFAULT_PROJECT_SETTINGS,
+      scans: [
+        { id: 'a', name: 'letters.pdf' },
+        { id: 'b', name: 'plates.pdf' },
+      ],
+      currentScanId: 'b',
+    };
+    const pdfMenu = (m: typeof model | (Omit<typeof model, 'scans' | 'currentScanId'> & { scans: never[]; currentScanId: null })) =>
+      menuTemplate(m, h).find((i) => i.label === 'P&DF')!.submenu as Electron.MenuItemConstructorOptions[];
+    const items = pdfMenu(model);
+    expect(items.slice(0, 2).map((i) => [i.label, i.type, i.checked])).toEqual([
+      ['&1 letters.pdf', 'radio', false],
+      ['&2 plates.pdf', 'radio', true],
+    ]);
+    (items[0]!.click as () => void)();
+    expect(calls).toEqual([['command', { type: 'selectScan', id: 'a' }]]);
+    expect(items.find((i) => i.label === 'Remo&ve scan…')!.enabled).toBe(true);
+    // No scan: no list, nothing to remove; a scan can still be added.
+    const none = pdfMenu({ ...model, scans: [], currentScanId: null });
+    expect(none[0]).toMatchObject({ label: 'Add &scan…', enabled: true });
+    expect(none.find((i) => i.label === 'Remo&ve scan…')!.enabled).toBe(false);
+  });
+
   test('Settings: autosave check mark, the project’s tags as radio items; clicks ask for exactly that change', () => {
     const calls: unknown[] = [];
     const h = new Proxy({}, { get: (_t, name) => (arg: unknown) => calls.push([name, arg]) }) as MenuHandlers;
@@ -103,6 +139,8 @@ describe('native menu', () => {
         view: DEFAULT_VIEW,
         settings: { autosave: false },
         projectSettings: { newTags: { italic: 'em', bold: 'b' } },
+        scans: [],
+        currentScanId: null,
       },
       h,
     );

@@ -1,16 +1,20 @@
 import { sanitizeErrata, type Erratum } from '../core/errata/errata.js';
 import { sanitizePageMap, type PageMap } from '../core/pagemap/pagemap.js';
-import type { LoadedDocument, NewProjectInput, OpenedProject, PdfOpened, PdfReadStats, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
+import type { LoadedDocument, NewProjectInput, OpenedProject, PdfOpened, PdfReadStats, PdfSource, RecoveryEntry, Result, SaveOutcome, SaveRequest } from '../shared/ipc.js';
 import { sanitizePdfView } from '../shared/pdf.js';
 import { patchProjectSettings, type ProjectSettings } from '../shared/settings.js';
-import { fail, openBook, readDocument, validateNewProject, type Book } from './book.js';
+import { fail, openBook, readDocument, validateNewProject, validatePdf, type Book } from './book.js';
 import { EpubFiles, type EpubFilesOptions } from './epub-fs.js';
 import { INITIAL_RANGE, PdfFile } from './pdf-file.js';
-import { StoreError, summary, type Logger, type ProjectFile, type StateStore } from './store.js';
+import { newPdfSource, StoreError, summary, type Logger, type ProjectFile, type StateStore } from './store.js';
+
+/** The same file, as Windows compares paths (case-insensitive there). */
+const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 /** The open project and the operations on it. No Electron here, so it is tested directly. */
 export class ProjectService {
-  private current: { file: ProjectFile; book: Book; files: EpubFiles; pdf: Promise<PdfFile> | null } | null = null;
+  /** `pdfs`: the scans opened so far, by id; each is opened once and closed when removed or with the project. */
+  private current: { file: ProjectFile; book: Book; files: EpubFiles; pdfs: Map<string, Promise<PdfFile>> } | null = null;
 
   constructor(
     private readonly store: StateStore,
@@ -34,7 +38,7 @@ export class ProjectService {
     const book = await openBook(v.value.epubRoot);
     if (!book.ok) return book;
     const file = await this.store.createProject(v.value);
-    this.log.info(`project created: ${file.id} "${file.name}" pdf=${file.pdfPath} epub=${file.epubRoot}`);
+    this.log.info(`project created: ${file.id} "${file.name}" pdf=${file.pdfs[0]?.path} epub=${file.epubRoot}`);
     return this.activate(file, book.value);
   }
 
@@ -57,9 +61,9 @@ export class ProjectService {
   async close(): Promise<void> {
     if (!this.current) return;
     const id = this.current.file.id;
-    const pdf = this.current.pdf;
+    const pdfs = [...this.current.pdfs.values()];
     this.current = null;
-    if (pdf) await pdf.then((f) => f.close()).catch(() => undefined);
+    await Promise.all(pdfs.map((p) => p.then((f) => f.close()).catch(() => undefined)));
     await this.store.flushProject(id);
     this.store.update((s) => {
       delete s.lastProjectId;
@@ -94,56 +98,112 @@ export class ProjectService {
     return this.current && this.current.file.id === projectId ? this.current.files : null;
   }
 
-  /** Open the PDF read-only (once per project) and hand over its size and first bytes (§9). */
-  async openPdf(projectId: string): Promise<Result<PdfOpened>> {
+  /** The open project and one of its scans, if `projectId` is still the open project. */
+  private scan(projectId: string, pdfId: string) {
     const c = this.current;
-    if (!c || c.file.id !== projectId) return fail('project/no-project');
-    c.pdf ??= PdfFile.open(c.file.pdfPath);
+    if (!c || c.file.id !== projectId) return null;
+    const source = c.file.pdfs.find((s) => s.id === pdfId);
+    return source ? { c, source } : null;
+  }
+
+  /** Open a scan read-only (once) and hand over its size and first bytes (§9). */
+  async openPdf(projectId: string, pdfId: string): Promise<Result<PdfOpened>> {
+    const at = this.scan(projectId, pdfId);
+    if (!at) return fail(this.current?.file.id === projectId ? 'pdf/no-scan' : 'project/no-project');
+    const { c, source } = at;
+    let opening = c.pdfs.get(pdfId);
+    if (!opening) {
+      opening = PdfFile.open(source.path);
+      c.pdfs.set(pdfId, opening);
+    }
     let f: PdfFile;
     try {
-      f = await c.pdf;
+      f = await opening;
     } catch (e) {
-      if (this.current === c) c.pdf = null; // try again next time
+      if (c.pdfs.get(pdfId) === opening) c.pdfs.delete(pdfId); // try again next time
       const code = (e as NodeJS.ErrnoException).code;
-      this.log.warn(`open pdf ${c.file.pdfPath}: ${String(e)}`);
-      return fail(code === 'ENOENT' ? 'project/pdf-missing' : 'pdf/open-failed', { path: c.file.pdfPath, detail: code ?? String(e) });
+      this.log.warn(`open pdf ${source.path}: ${String(e)}`);
+      return fail(code === 'ENOENT' ? 'project/pdf-missing' : 'pdf/open-failed', { path: source.path, detail: code ?? String(e) });
     }
     const initial = await f.read(0, Math.min(f.size, INITIAL_RANGE));
     this.log.info(`pdf opened: ${f.path} (${f.size} bytes)`);
     return { ok: true, value: { size: f.size, initial } };
   }
 
-  async readPdf(projectId: string, begin: number, end: number): Promise<Uint8Array> {
-    const c = this.current;
-    if (!c || c.file.id !== projectId || !c.pdf) throw new Error('the PDF of this project is not open');
-    return (await c.pdf).read(begin, end);
+  async readPdf(projectId: string, pdfId: string, begin: number, end: number): Promise<Uint8Array> {
+    const opening = this.scan(projectId, pdfId) && this.current!.pdfs.get(pdfId);
+    if (!opening) throw new Error('this scan is not open');
+    return (await opening).read(begin, end);
   }
 
+  /** Reads of the scan shown now. */
   async pdfStats(): Promise<PdfReadStats | null> {
-    const pdf = this.current?.pdf;
-    if (!pdf) return null;
+    const c = this.current;
+    const opening = c?.file.currentPdfId ? c.pdfs.get(c.file.currentPdfId) : undefined;
+    if (!opening) return null;
     try {
-      const f = await pdf;
+      const f = await opening;
       return { ...f.getStats(), size: f.size };
     } catch {
       return null;
     }
   }
 
-  setPdfView(projectId: string, view: unknown): void {
+  /** Add a scan and show it. A file that is already one of the scans is shown, not added again. */
+  async addPdf(projectId: string, file: string): Promise<Result<PdfSource>> {
+    if (this.current?.file.id !== projectId) return fail('project/no-project');
+    const v = await validatePdf(file);
     const c = this.current;
-    if (!c || c.file.id !== projectId) return;
-    c.file.pdfView = sanitizePdfView(view, c.file.pdfView);
+    if (c?.file.id !== projectId) return fail('project/no-project'); // switched meanwhile
+    if (!v.ok) return v;
+    let source = c.file.pdfs.find((s) => samePath(s.path, v.value));
+    if (!source) {
+      source = newPdfSource(v.value);
+      c.file.pdfs.push(source);
+      this.log.info(`scan added: ${source.id} ${source.path}`);
+    }
+    c.file.currentPdfId = source.id;
     this.store.writeProject(c.file);
+    return { ok: true, value: structuredClone(source) };
   }
 
-  setPageMap(projectId: string, map: unknown): PageMap | null {
-    const c = this.current;
-    if (!c || c.file.id !== projectId) return null;
-    c.file.pageMap = sanitizePageMap(map);
+  /** Take a scan out of the project (its file is closed, never deleted). The next one is shown, else the previous one. */
+  async removePdf(projectId: string, pdfId: string): Promise<{ currentPdfId: string | null } | null> {
+    const at = this.scan(projectId, pdfId);
+    if (!at) return null;
+    const { c } = at;
+    const i = c.file.pdfs.findIndex((s) => s.id === pdfId);
+    c.file.pdfs.splice(i, 1);
+    if (c.file.currentPdfId === pdfId) c.file.currentPdfId = (c.file.pdfs[i] ?? c.file.pdfs[i - 1])?.id ?? null;
     this.store.writeProject(c.file);
-    this.log.info(`page map: ${JSON.stringify(c.file.pageMap.segments)}`);
-    return structuredClone(c.file.pageMap);
+    const opening = c.pdfs.get(pdfId);
+    c.pdfs.delete(pdfId);
+    this.log.info(`scan removed: ${pdfId} ${at.source.path}`);
+    await opening?.then((f) => f.close()).catch(() => undefined);
+    return { currentPdfId: c.file.currentPdfId };
+  }
+
+  selectPdf(projectId: string, pdfId: string): void {
+    const at = this.scan(projectId, pdfId);
+    if (!at || at.c.file.currentPdfId === pdfId) return;
+    at.c.file.currentPdfId = pdfId;
+    this.store.writeProject(at.c.file);
+  }
+
+  setPdfView(projectId: string, pdfId: string, view: unknown): void {
+    const at = this.scan(projectId, pdfId);
+    if (!at) return;
+    at.source.view = sanitizePdfView(view, at.source.view);
+    this.store.writeProject(at.c.file);
+  }
+
+  setPageMap(projectId: string, pdfId: string, map: unknown): PageMap | null {
+    const at = this.scan(projectId, pdfId);
+    if (!at) return null;
+    at.source.pageMap = sanitizePageMap(map);
+    this.store.writeProject(at.c.file);
+    this.log.info(`page map of ${pdfId}: ${JSON.stringify(at.source.pageMap.segments)}`);
+    return structuredClone(at.source.pageMap);
   }
 
   /** Replace the errata list (§8.1); returns it as stored. */
@@ -197,7 +257,7 @@ export class ProjectService {
     } catch (e) {
       this.log.warn(`temp clean-up: ${String(e)}`);
     }
-    this.current = { file, book, files, pdf: null };
+    this.current = { file, book, files, pdfs: new Map() };
     this.store.writeProject(file);
     this.store.markOpened(file.id);
     const remembered = file.epubView.position?.href;
@@ -207,8 +267,8 @@ export class ProjectService {
       project: summary(file),
       documents: book.documents,
       currentHref,
-      pdfView: structuredClone(file.pdfView),
-      pageMap: structuredClone(file.pageMap),
+      pdfs: structuredClone(file.pdfs),
+      currentPdfId: file.currentPdfId,
       settings: structuredClone(file.settings),
       errata: structuredClone(file.errata),
     };

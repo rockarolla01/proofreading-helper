@@ -241,6 +241,8 @@ async function rebuildMenu(): Promise<void> {
       view: store.state.view,
       settings: store.state.settings,
       projectSettings: projects.project?.settings ?? null,
+      scans: projects.project?.pdfs.map((s) => ({ id: s.id, name: path.basename(s.path) })) ?? [],
+      currentScanId: projects.project?.currentPdfId ?? null,
     },
     {
       newProject: () => send('command', { type: 'newProject' }),
@@ -497,26 +499,47 @@ function registerIpc(): void {
     allowClose();
   });
 
-  handle('openPdf', (_e, projectId) => {
-    if (!isString(projectId)) throw new Error('bad id');
-    return projects.openPdf(projectId);
+  handle('openPdf', (_e, projectId, pdfId) => {
+    if (!isString(projectId) || !isString(pdfId)) throw new Error('bad id');
+    return projects.openPdf(projectId, pdfId);
   });
 
-  handle('readPdf', (_e, projectId, begin, end) => {
-    if (!isString(projectId) || typeof begin !== 'number' || typeof end !== 'number') throw new Error('bad range');
-    return projects.readPdf(projectId, begin, end);
+  handle('readPdf', (_e, projectId, pdfId, begin, end) => {
+    if (!isString(projectId) || !isString(pdfId) || typeof begin !== 'number' || typeof end !== 'number') throw new Error('bad range');
+    return projects.readPdf(projectId, pdfId, begin, end);
   });
 
   handle('pdfStats', () => projects.pdfStats());
 
-  handle('setPdfView', (_e, projectId, view) => {
-    if (!isString(projectId)) throw new Error('bad id');
-    projects.setPdfView(projectId, view);
+  // Adding, removing or choosing a scan changes the PDF menu's list of scans.
+  handle('addPdf', async (_e, projectId, file) => {
+    if (!isString(projectId) || !isString(file)) throw new Error('bad scan');
+    const r = await projects.addPdf(projectId, file);
+    if (r.ok) await rebuildMenu();
+    return r;
   });
 
-  handle('setPageMap', (_e, projectId, map) => {
-    if (!isString(projectId)) throw new Error('bad id');
-    const stored = projects.setPageMap(projectId, map);
+  handle('removePdf', async (_e, projectId, pdfId) => {
+    if (!isString(projectId) || !isString(pdfId)) throw new Error('bad id');
+    const r = await projects.removePdf(projectId, pdfId);
+    if (r) await rebuildMenu();
+    return r;
+  });
+
+  handle('selectPdf', async (_e, projectId, pdfId) => {
+    if (!isString(projectId) || !isString(pdfId)) throw new Error('bad id');
+    projects.selectPdf(projectId, pdfId);
+    await rebuildMenu();
+  });
+
+  handle('setPdfView', (_e, projectId, pdfId, view) => {
+    if (!isString(projectId) || !isString(pdfId)) throw new Error('bad id');
+    projects.setPdfView(projectId, pdfId, view);
+  });
+
+  handle('setPageMap', (_e, projectId, pdfId, map) => {
+    if (!isString(projectId) || !isString(pdfId)) throw new Error('bad id');
+    const stored = projects.setPageMap(projectId, pdfId, map);
     if (!stored) throw new Error('no such project open');
     return stored;
   });

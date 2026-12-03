@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -131,17 +131,21 @@ describe('PDF and page map', () => {
     const svc = new ProjectService(store, silentLog());
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
-    expect(r.value.pdfView).toEqual({ pageIndex: 0, topFraction: 0, leftFraction: 0, zoom: 'fit-width' });
-    expect(r.value.pageMap).toEqual({ anchorPattern: '^page(.+)$', segments: [] });
+    expect(r.value.pdfs).toEqual([
+      { id: r.value.currentPdfId, path: pdf, view: { pageIndex: 0, topFraction: 0, leftFraction: 0, zoom: 'fit-width' }, pageMap: { anchorPattern: '^page(.+)$', segments: [] } },
+    ]);
     expect(await svc.pdfStats()).toBeNull();
     const id = r.value.project.id;
-    const o = await svc.openPdf(id);
+    const scan = r.value.currentPdfId!;
+    await expect(svc.readPdf(id, scan, 0, 1)).rejects.toThrow(); // not opened yet
+    const o = await svc.openPdf(id, scan);
     expect(o).toEqual({ ok: true, value: { size: 15, initial: new TextEncoder().encode('%PDF-1.4\n%fake\n') } });
-    expect(new TextDecoder().decode(await svc.readPdf(id, 5, 8))).toBe('1.4');
+    expect(new TextDecoder().decode(await svc.readPdf(id, scan, 5, 8))).toBe('1.4');
     expect(await svc.pdfStats()).toEqual({ reads: 2, bytesRead: 18, size: 15 });
-    expect(await svc.openPdf('other')).toMatchObject({ ok: false, error: { code: 'project/no-project' } });
+    expect(await svc.openPdf('other', scan)).toMatchObject({ ok: false, error: { code: 'project/no-project' } });
+    expect(await svc.openPdf(id, 'nope')).toMatchObject({ ok: false, error: { code: 'pdf/no-scan' } });
     await svc.close();
-    await expect(svc.readPdf(id, 0, 1)).rejects.toThrow();
+    await expect(svc.readPdf(id, scan, 0, 1)).rejects.toThrow();
   });
 
   test('a missing PDF is an error, and opening is tried again later', async () => {
@@ -149,9 +153,10 @@ describe('PDF and page map', () => {
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
     await rm(pdf);
-    expect(await svc.openPdf(r.value.project.id)).toMatchObject({ ok: false, error: { code: 'project/pdf-missing' } });
+    const scan = r.value.currentPdfId!;
+    expect(await svc.openPdf(r.value.project.id, scan)).toMatchObject({ ok: false, error: { code: 'project/pdf-missing' } });
     await writeFile(pdf, '%PDF-1.4\n');
-    expect(await svc.openPdf(r.value.project.id)).toMatchObject({ ok: true, value: { size: 9 } });
+    expect(await svc.openPdf(r.value.project.id, scan)).toMatchObject({ ok: true, value: { size: 9 } });
     await svc.close();
   });
 
@@ -160,18 +165,116 @@ describe('PDF and page map', () => {
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
     const id = r.value.project.id;
-    svc.setPdfView(id, { pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
-    svc.setPdfView(id, { pageIndex: -3, zoom: 'nonsense' });
-    expect(svc.setPageMap(id, { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '7', pdfIndexOffset: 4 }, { fromLabel: 'zz', pdfIndexOffset: 1 }] })).toEqual({
+    const scan = r.value.currentPdfId!;
+    svc.setPdfView(id, scan, { pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
+    svc.setPdfView(id, scan, { pageIndex: -3, zoom: 'nonsense' });
+    expect(svc.setPageMap(id, scan, { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '7', pdfIndexOffset: 4 }, { fromLabel: 'zz', pdfIndexOffset: 1 }] })).toEqual({
       anchorPattern: '^page(.+)$',
       segments: [{ fromLabel: '7', pdfIndexOffset: 4 }],
     });
-    expect(svc.setPageMap('other', { segments: [] })).toBeNull();
+    expect(svc.setPageMap('other', scan, { segments: [] })).toBeNull();
+    expect(svc.setPageMap(id, 'nope', { segments: [] })).toBeNull();
     await svc.close();
     const reopened = await new ProjectService(store, silentLog()).open(id);
     if (!reopened.ok) throw new Error('open failed');
-    expect(reopened.value.pdfView).toEqual({ pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
-    expect(reopened.value.pageMap.segments).toEqual([{ fromLabel: '7', pdfIndexOffset: 4 }]);
+    expect(reopened.value.pdfs[0]!.view).toEqual({ pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
+    expect(reopened.value.pdfs[0]!.pageMap.segments).toEqual([{ fromLabel: '7', pdfIndexOffset: 4 }]);
+  });
+
+  test('several scans: added, chosen, removed, each with its own view and page map', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    const id = r.value.project.id;
+    const first = r.value.currentPdfId!;
+    const pdf2 = path.join(dir, 'plates.pdf');
+    await writeFile(pdf2, '%PDF-1.7\nplates\n');
+
+    // Not a PDF, missing: refused, nothing changes.
+    const notPdf = path.join(dir, 'x.pdf');
+    await writeFile(notPdf, 'hello');
+    expect(await svc.addPdf(id, notPdf)).toMatchObject({ ok: false, error: { code: 'project/not-pdf' } });
+    expect(await svc.addPdf(id, path.join(dir, 'none.pdf'))).toMatchObject({ ok: false, error: { code: 'project/pdf-missing' } });
+    expect(await svc.addPdf('other', pdf2)).toMatchObject({ ok: false, error: { code: 'project/no-project' } });
+
+    const added = await svc.addPdf(id, pdf2);
+    if (!added.ok) throw new Error('add failed');
+    const second = added.value.id;
+    expect(added.value).toMatchObject({ path: pdf2, pageMap: { segments: [] } });
+    expect(svc.project!.currentPdfId).toBe(second);
+    // The same file again: shown, not added twice (Windows compares paths case-insensitively).
+    svc.selectPdf(id, first);
+    const again = await svc.addPdf(id, process.platform === 'win32' ? pdf2.toUpperCase() : pdf2);
+    expect(again.ok && again.value.id).toBe(second);
+    expect(svc.project!.pdfs).toHaveLength(2);
+    expect(svc.project!.currentPdfId).toBe(second);
+
+    // Each scan opens on its own; its view and page map are its own.
+    expect(await svc.openPdf(id, first)).toMatchObject({ ok: true, value: { size: 15 } });
+    expect(await svc.openPdf(id, second)).toMatchObject({ ok: true, value: { size: 16 } });
+    expect(new TextDecoder().decode(await svc.readPdf(id, second, 9, 15))).toBe('plates');
+    expect(await svc.pdfStats()).toMatchObject({ size: 16 });
+    svc.setPdfView(id, second, { pageIndex: 3, zoom: 2 });
+    svc.setPageMap(id, second, { segments: [{ fromLabel: '1', pdfIndexOffset: 2 }] });
+    expect(svc.project!.pdfs.find((s) => s.id === first)).toMatchObject({ view: { pageIndex: 0 }, pageMap: { segments: [] } });
+
+    // Removing the scan shown shows the previous one (none after it); its file is closed, not deleted.
+    expect(await svc.removePdf(id, second)).toEqual({ currentPdfId: first });
+    await expect(svc.readPdf(id, second, 0, 1)).rejects.toThrow();
+    await expect(readFile(pdf2, 'utf8')).resolves.toContain('plates');
+    expect(await svc.removePdf(id, second)).toBeNull();
+    svc.selectPdf(id, 'nope');
+    expect(svc.project!.currentPdfId).toBe(first);
+
+    // Added again later: a new scan with an empty page map; the choice of scan is kept in the project.
+    const back = await svc.addPdf(id, pdf2);
+    if (!back.ok) throw new Error('add failed');
+    expect(back.value.pageMap.segments).toEqual([]);
+    svc.selectPdf(id, first);
+    await svc.close();
+    const reopened = await new ProjectService(store, silentLog()).open(id);
+    if (!reopened.ok) throw new Error('open failed');
+    expect(reopened.value.pdfs.map((s) => s.path)).toEqual([pdf, pdf2]);
+    expect(reopened.value.currentPdfId).toBe(first);
+
+    // The last scan removed: the project has none, and still opens.
+    const svc2 = new ProjectService(store, silentLog());
+    await svc2.open(id);
+    expect(await svc2.removePdf(id, first)).toEqual({ currentPdfId: back.value.id });
+    expect(await svc2.removePdf(id, back.value.id)).toEqual({ currentPdfId: null });
+    expect(await svc2.pdfStats()).toBeNull();
+    await svc2.close();
+    const empty = await new ProjectService(store, silentLog()).open(id);
+    expect(empty.ok && [empty.value.pdfs, empty.value.currentPdfId]).toEqual([[], null]);
+  });
+
+  test('a version 1 project file: its PDF, view and page map become the one scan', async () => {
+    const id = 'legacy-1';
+    const file = path.join(store.dir, 'projects', `${id}.json`);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      JSON.stringify({
+        schemaVersion: 1,
+        id,
+        name: 'Old',
+        pdfPath: pdf,
+        epubRoot: epub,
+        pdfView: { pageIndex: 7, topFraction: 0.5, leftFraction: 0, zoom: 1.25 },
+        pageMap: { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '3', pdfIndexOffset: 5 }] },
+      }),
+    );
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.open(id);
+    if (!r.ok) throw new Error('open failed');
+    expect(r.value.pdfs).toEqual([
+      { id: r.value.currentPdfId, path: pdf, view: { pageIndex: 7, topFraction: 0.5, leftFraction: 0, zoom: 1.25 }, pageMap: { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '3', pdfIndexOffset: 5 }] } },
+    ]);
+    await svc.close();
+    const stored = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
+    expect(stored).toMatchObject({ schemaVersion: 2, currentPdfId: r.value.currentPdfId, pdfs: [{ path: pdf }] });
+    expect(stored).not.toHaveProperty('pdfPath');
+    expect(stored).not.toHaveProperty('pageMap');
   });
 
   test('project settings: <i>/<b> by default, stored per project, patched field by field, sanitized', async () => {

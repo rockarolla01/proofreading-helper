@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { adjustStep, READING_GUIDE_AT, type PdfAction, type PdfView } from '../../shared/pdf.js';
+import type { PdfSource } from '../../shared/ipc.js';
 import type { ViewSettings } from '../../shared/view.js';
 import { api, GLYPH, logError } from '../shell/api.js';
 import { errorText, useI18n } from '../shell/i18n.js';
@@ -22,26 +23,41 @@ export type PdfRoot = HTMLDivElement & { epwViewer?: PdfViewer };
 /** How long the view has to rest before it is stored in the project. */
 const STORE_DELAY_MS = 400;
 
-type Load = { state: 'loading' } | { state: 'open' } | { state: 'error'; message: string };
+type Load = { state: 'none' } | { state: 'loading' } | { state: 'open' } | { state: 'error'; message: string };
+
+/** A scan's name in the list: its file name. */
+export const scanName = (s: PdfSource): string => s.path.split(/[\\/]/).pop() || s.path;
 
 /**
- * The top pane (ARCHITECTURE §9): a toolbar and the viewer. React only hosts the scroll container; the viewer
- * draws imperatively. Actions that need the text caret (Ctrl+J, Calibrate, the page map) go to the workspace.
+ * The top pane (ARCHITECTURE §9): a toolbar and the viewer of the scan chosen in it. React only hosts the scroll
+ * container; the viewer draws imperatively. Actions that need the text caret (Ctrl+J, Calibrate, the page map) and
+ * adding or removing a scan go to the workspace.
  */
 export function PdfPane({
   projectId,
-  initialView,
+  scans,
+  scan,
+  viewOf,
   view,
   controllerRef,
   onAction,
+  onSelectScan,
+  onViewStored,
   onNotice,
 }: {
   projectId: string;
-  initialView: PdfView;
+  /** The project's scans, and the one shown (`null`: there is none). */
+  scans: PdfSource[];
+  scan: PdfSource | null;
+  /** Where a scan was left; asked when it is opened. */
+  viewOf: (scan: PdfSource) => PdfView;
   view: ViewSettings;
   controllerRef: RefObject<PdfController | null>;
   /** Toolbar buttons that the workspace handles. */
-  onAction: (action: 'toCaret' | 'calibrate' | 'pageMap') => void;
+  onAction: (action: 'toCaret' | 'calibrate' | 'pageMap' | 'addScan' | 'removeScan') => void;
+  onSelectScan: (id: string) => void;
+  /** A scan's view was stored, so the workspace can open it there again. */
+  onViewStored: (pdfId: string, view: PdfView) => void;
   onNotice: (text: string) => void;
 }) {
   const i18n = useI18n();
@@ -50,38 +66,47 @@ export function PdfPane({
   const pageInput = useRef<HTMLInputElement>(null);
   /** Where the focus was before the page box got it (Go to page…): it goes back there after Enter or Escape. */
   const returnFocus = useRef<HTMLElement | null>(null);
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
-  const [status, setStatus] = useState<PdfStatus | null>(null);
+  const pdfId = scan?.id ?? null;
+  // Load state and status belong to one scan: another scan starts as loading, without a status.
+  const [loaded, setLoad] = useState<{ pdfId: string | null; load: Load }>({ pdfId, load: { state: 'loading' } });
+  const [shown, setStatus] = useState<{ pdfId: string; status: PdfStatus } | null>(null);
+  const load: Load = pdfId === null ? { state: 'none' } : loaded.pdfId === pdfId ? loaded.load : { state: 'loading' };
+  const status = shown && shown.pdfId === pdfId ? shown.status : null;
   const [pageText, setPageText] = useState<string | null>(null);
-  const latest = useRef({ view, onNotice, i18n });
+  const latest = useRef({ view, onNotice, i18n, scan, viewOf, onViewStored });
   useLayoutEffect(() => {
-    latest.current = { view, onNotice, i18n };
+    latest.current = { view, onNotice, i18n, scan, viewOf, onViewStored };
   });
 
-  // One viewer per project; the initial view is read once.
-  const initial = useRef(initialView);
+  // One viewer per scan shown; its initial view is asked for when it opens.
   useLayoutEffect(() => {
+    const scanNow = latest.current.scan;
+    if (pdfId === null || !scanNow) return;
+    const loadIs = (l: Load) => setLoad({ pdfId, load: l });
     let pending: PdfView | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const store = () => {
       clearTimeout(timer);
       timer = undefined;
-      if (pending) void api.setPdfView(projectId, pending).catch((e: unknown) => logError('store pdf view', e));
+      if (pending) {
+        latest.current.onViewStored(pdfId, pending);
+        void api.setPdfView(projectId, pdfId, pending).catch((e: unknown) => logError('store pdf view', e));
+      }
       pending = null;
     };
     const v = new PdfViewer(
       scroller.current!,
       {
-        readRange: (b, e) => api.readPdf(projectId, b, e),
+        readRange: (b, e) => api.readPdf(projectId, pdfId, b, e),
         viewChanged(next) {
           pending = next;
           clearTimeout(timer);
           timer = setTimeout(store, STORE_DELAY_MS);
         },
-        status: (s) => setStatus((old) => (old && sameStatus(old, s) ? old : s)),
+        status: (s) => setStatus((old) => (old && old.pdfId === pdfId && sameStatus(old.status, s) ? old : { pdfId, status: s })),
         error: (context, e) => logError(context, e),
       },
-      initial.current,
+      latest.current.viewOf(scanNow),
     );
     viewer.current = v;
     scroller.current!.epwViewer = v;
@@ -90,19 +115,19 @@ export function PdfPane({
     const offClose = api.on('closeRequested', store);
     let alive = true;
     api
-      .openPdf(projectId)
+      .openPdf(projectId, pdfId)
       .then(async (r) => {
         if (!alive) return;
         if (!r.ok) {
-          setLoad({ state: 'error', message: errorText(latest.current.i18n, r.error) });
+          loadIs({ state: 'error', message: errorText(latest.current.i18n, r.error) });
           return;
         }
         await v.open(r.value.size, r.value.initial);
-        if (alive) setLoad({ state: 'open' });
+        if (alive) loadIs({ state: 'open' });
       })
       .catch((e: unknown) => {
         logError('open pdf', e);
-        if (alive) setLoad({ state: 'error', message: e instanceof Error ? e.message : String(e) });
+        if (alive) loadIs({ state: 'error', message: e instanceof Error ? e.message : String(e) });
       });
     return () => {
       alive = false;
@@ -111,7 +136,7 @@ export function PdfPane({
       v.dispose();
       viewer.current = null;
     };
-  }, [projectId]);
+  }, [projectId, pdfId]);
 
   const run = (action: PdfAction) => {
     const v = viewer.current;
@@ -148,6 +173,8 @@ export function PdfPane({
       case 'toCaret':
       case 'calibrate':
       case 'pageMap':
+      case 'addScan':
+      case 'removeScan':
         return onAction(action);
     }
   };
@@ -181,6 +208,24 @@ export function PdfPane({
   return (
     <div className="pdf-pane-inner">
       <div className="toolbar pdf-toolbar" role="toolbar" aria-label={i18n.t('pdf.toolbar')}>
+        {scans.length > 0 && (
+          <select className="pdf-scan-select" value={pdfId ?? ''} onChange={(e) => onSelectScan(e.target.value)} aria-label={i18n.t('pdf.scan')}>
+            {scans.map((s) => (
+              <option key={s.id} value={s.id} title={s.path}>
+                {scanName(s)}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" className="icon" onClick={() => run('addScan')} title={i18n.t('pdf.addScan')} aria-label={i18n.t('pdf.addScan')} data-action="addScan">
+          {GLYPH.add}
+        </button>
+        {scan && (
+          <button type="button" className="icon" onClick={() => run('removeScan')} title={i18n.t('pdf.removeScan')} aria-label={i18n.t('pdf.removeScan')} data-action="removeScan">
+            {GLYPH.remove}
+          </button>
+        )}
+        <span className="toolbar-gap" />
         <button type="button" className="icon" disabled={!open || page <= 1} onClick={() => run('previousPage')} title={i18n.t('pdf.previousPage')} aria-label={i18n.t('pdf.previousPage')}>
           {GLYPH.previous}
         </button>
@@ -234,15 +279,23 @@ export function PdfPane({
         <button type="button" disabled={!open} onClick={() => run('calibrate')} title={i18n.t('pdf.calibrateHint')} data-action="calibrate">
           {i18n.t('pdf.calibrate')}
         </button>
-        <button type="button" onClick={() => run('pageMap')} title={i18n.t('pdf.pageMap')} data-action="pageMap">
+        <button type="button" disabled={!scan} onClick={() => run('pageMap')} title={i18n.t('pdf.pageMap')} data-action="pageMap">
           {i18n.t('pdf.pageMap')}
         </button>
       </div>
       <div className="pdf-view">
-        <div className="pdf-scroll" ref={scroller} hidden={load.state === 'error'} />
+        <div className="pdf-scroll" ref={scroller} hidden={load.state === 'error' || load.state === 'none'} />
         {guide > 0 && <div className="pdf-guide" style={{ top: `${READING_GUIDE_AT * 100}%`, height: `${guide}px` }} />}
         {load.state === 'loading' && <div className="placeholder pdf-message">{i18n.t('pdf.loading')}</div>}
         {load.state === 'error' && <div className="placeholder error pdf-message">{i18n.t('pdf.error', { message: load.message })}</div>}
+        {load.state === 'none' && (
+          <div className="placeholder pdf-message pdf-no-scan">
+            <p>{i18n.t('pdf.noScan')}</p>
+            <button type="button" onClick={() => run('addScan')}>
+              {i18n.t('pdf.addScanButton')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

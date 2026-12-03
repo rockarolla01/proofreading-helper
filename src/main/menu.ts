@@ -36,6 +36,9 @@ export interface MenuModel {
   settings: AppSettings;
   /** The open project's settings; `null` without a project. */
   projectSettings: ProjectSettings | null;
+  /** The open project's scans (file names) and the one shown. */
+  scans: { id: string; name: string }[];
+  currentScanId: string | null;
 }
 
 /**
@@ -90,7 +93,19 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     click: () => h.command({ type: 'pdf', action }),
     ...(accelerator ? shown(accelerator) : {}),
   });
+  // The scans: file names are data (`&` escaped); the one shown is checked.
+  const scans: MenuItemConstructorOptions[] = m.scans.map((s, i) => ({
+    label: `${i < 9 ? `&${i + 1} ` : ''}${s.name.replace(/&/g, '&&')}`,
+    type: 'radio',
+    checked: s.id === m.currentScanId,
+    click: () => h.command({ type: 'selectScan', id: s.id }),
+  }));
   const pdfMenu: MenuItemConstructorOptions[] = [
+    ...scans,
+    ...(scans.length ? [{ type: 'separator' } as const] : []),
+    pdf('addScan', t.t('menu.pdf.addScan')),
+    { ...pdf('removeScan', t.t('menu.pdf.removeScan')), enabled: m.currentScanId !== null },
+    { type: 'separator' },
     pdf('previousPage', t.t('menu.pdf.previousPage'), 'Alt+PageUp'),
     pdf('nextPage', t.t('menu.pdf.nextPage'), 'Alt+PageDown'),
     pdf('firstPage', t.t('menu.pdf.firstPage'), 'Alt+Home'),

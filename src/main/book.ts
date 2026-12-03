@@ -43,15 +43,22 @@ async function stat(p: string) {
 export async function validateNewProject(input: NewProjectInput): Promise<Result<NewProjectInput>> {
   const name = input.name.trim();
   if (!name) return fail('project/name-required');
-  const pdfPath = path.resolve(input.pdfPath);
+  const pdf = await validatePdf(input.pdfPath);
+  if (!pdf.ok) return pdf;
+  const pdfPath = pdf.value;
   const epubRoot = path.resolve(input.epubRoot);
-  const pdf = await stat(pdfPath);
-  if (!input.pdfPath || !pdf?.isFile()) return fail('project/pdf-missing', { path: pdfPath });
-  if (!(await hasPdfHeader(pdfPath))) return fail('project/not-pdf', { path: pdfPath });
   const root = await stat(epubRoot);
   if (!input.epubRoot || !root?.isDirectory()) return fail('project/epub-missing', { path: epubRoot });
   if (!(await stat(path.join(epubRoot, 'META-INF', 'container.xml')))?.isFile()) return fail('project/not-epub', { path: epubRoot });
   return { ok: true, value: { name, pdfPath, epubRoot } };
+}
+
+/** Check a scan's file: it exists and is a PDF. Returns its absolute path. */
+export async function validatePdf(file: string): Promise<Result<string>> {
+  const pdfPath = path.resolve(file);
+  if (!file || !(await stat(pdfPath))?.isFile()) return fail('project/pdf-missing', { path: pdfPath });
+  if (!(await hasPdfHeader(pdfPath))) return fail('project/not-pdf', { path: pdfPath });
+  return { ok: true, value: pdfPath };
 }
 
 async function hasPdfHeader(file: string): Promise<boolean> {

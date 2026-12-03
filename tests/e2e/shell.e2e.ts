@@ -165,7 +165,7 @@ describe('Phase 2 shell (E2E)', () => {
       // Nothing English is left in the chrome (except language-neutral strings and the app name).
       const englishLeft = ru.filter((s) => en.includes(s) && !languageNeutral(s) && !SAME_IN_RU.has(s));
       expect(englishLeft).toEqual([]);
-      const menuLeft = ruMenu.flat().filter((s, i) => s === enMenu.flat()[i] && /\p{L}/u.test(s) && !['English', 'Русский', 'Pseudo (qps-ploc)'].includes(s));
+      const menuLeft = ruMenu.flat().filter((s, i) => s === enMenu.flat()[i] && /\p{L}/u.test(s) && !['English', 'Русский', 'Pseudo (qps-ploc)', '&1 scan.pdf'].includes(s));
       expect(menuLeft).toEqual([]);
 
       await page.evaluate(() => window.epw.setLanguage('qps-ploc'));
@@ -173,7 +173,7 @@ describe('Phase 2 shell (E2E)', () => {
       const pseudo = await chromeTexts(page);
       const untranslated = pseudo.filter((s) => !languageNeutral(s) && !(s.startsWith('[') && s.endsWith(']')));
       expect(untranslated).toEqual([]);
-      const menu = (await menuLabels(app)).flat().filter((s) => /\p{L}/u.test(s) && !['English', 'Русский', 'Pseudo (qps-ploc)'].includes(s));
+      const menu = (await menuLabels(app)).flat().filter((s) => /\p{L}/u.test(s) && !['English', 'Русский', 'Pseudo (qps-ploc)', '&1 scan.pdf'].includes(s));
       expect(menu.filter((s) => !(s.startsWith('[') && s.endsWith(']')))).toEqual([]);
     } finally {
       await page.evaluate(() => window.epw.setLanguage('system')).catch(() => undefined);
