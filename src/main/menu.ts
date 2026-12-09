@@ -7,7 +7,12 @@ import type { ViewSettings, ViewToggle } from '../shared/view.js';
 
 export interface MenuHandlers {
   newProject(): void;
-  openRecent(id: string): void;
+  /** File → Open project…: choose a project folder. */
+  openProject(): void;
+  /** A project of the recent list, by folder. */
+  openRecent(folder: string): void;
+  /** File → Save project as…: choose a new folder for the open project. */
+  saveProjectAs(): void;
   closeProject(): void;
   save(): void;
   saveAll(): void;
@@ -53,7 +58,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
       : m.recent.map((p, i) => ({
           // Project names are data: `&` is escaped so it is not taken as an access key.
           label: `${i < 9 ? `&${i + 1} ` : ''}${p.name.replace(/&/g, '&&')}`,
-          click: () => h.openRecent(p.id),
+          click: () => h.openRecent(p.path),
         }));
 
   const languages: MenuItemConstructorOptions[] = [
@@ -174,7 +179,9 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
       label: t.t('menu.file'),
       submenu: [
         { label: t.t('menu.file.newProject'), accelerator: 'CommandOrControl+Shift+N', click: () => h.newProject() },
+        { label: t.t('menu.file.openProject'), accelerator: 'CommandOrControl+O', click: () => h.openProject() },
         { label: t.t('menu.file.openRecent'), submenu: recent },
+        { label: t.t('menu.file.saveProjectAs'), enabled: m.hasProject, click: () => h.saveProjectAs() },
         { label: t.t('menu.file.closeProject'), enabled: m.hasProject, click: () => h.closeProject() },
         { type: 'separator' },
         // Ctrl+S is handled in the renderer too, layout-independently (§3.3).

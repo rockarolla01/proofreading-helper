@@ -11,3 +11,7 @@ Nice-to-have features for later. Nothing here is planned or promised; move an it
 - **Forget a recent project**: remove a project from *File → Open recent*.
 - **Rotate PDF pages**: turn a page of a scan by 90°. The rotation is kept for that page of that scan and stored in
   the project, so it survives a restart.
+- Possibility to make epub text (middle section) area wider if text wrapping is enabled.
+- Toggle for display of <br>
+- Project info button: files location.
+- Save projects in designated folder, not in unknown user folder.

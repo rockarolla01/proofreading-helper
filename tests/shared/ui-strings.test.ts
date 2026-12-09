@@ -46,7 +46,7 @@ describe('native menu', () => {
         t: createTranslator(PSEUDO_LOCALE),
         dev: true,
         hasProject: true,
-        recent: [{ id: 'a', name: 'R&D letters', epubRoot: '', openedAt: '' }],
+        recent: [{ path: 'C:\\a', name: 'R&D letters', epubRoot: '', openedAt: '' }],
         language: { setting: 'system', locale: PSEUDO_LOCALE, available: [{ code: 'en', name: 'English' }, { code: 'ru', name: 'Русский' }] },
         view: DEFAULT_VIEW,
         settings: DEFAULT_SETTINGS,

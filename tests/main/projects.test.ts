@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -11,6 +11,8 @@ import { silentLog } from './log.js';
 let dir: string;
 let epub: string;
 let pdf: string;
+/** The project folder. */
+let folder: string;
 let store: StateStore;
 
 beforeEach(async () => {
@@ -18,6 +20,7 @@ beforeEach(async () => {
   epub = path.join(dir, 'book');
   await cp(path.join(FIXTURE_DIR, 'mini-epub'), epub, { recursive: true });
   pdf = path.join(dir, 'scan.pdf');
+  folder = path.join(dir, 'project');
   await writeFile(pdf, '%PDF-1.4\n%fake\n');
   store = new StateStore(path.join(dir, 'state'), silentLog(), 1);
   await store.load();
@@ -27,7 +30,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const input = () => ({ name: ' Letters I ', pdfPath: pdf, epubRoot: epub });
+const input = () => ({ folder, name: ' Letters I ', pdfPath: pdf, epubRoot: epub });
 
 describe('projects', () => {
   test('create: documents in spine order with titles, the first one current', async () => {
@@ -45,11 +48,18 @@ describe('projects', () => {
       ['nav.xhtml', null, false],
     ]);
     expect(r.value.currentHref).toBe('OEBPS/Text/cover.xhtml');
+    expect(r.value.project.path).toBe(folder);
+    expect(JSON.parse(await readFile(path.join(folder, 'project.json'), 'utf8'))).toMatchObject({ name: 'Letters I', epubRoot: epub });
   });
 
   test('validation errors are codes with params', async () => {
     const svc = new ProjectService(store, silentLog());
     expect(await svc.create({ ...input(), name: '  ' })).toEqual({ ok: false, error: { code: 'project/name-required', params: {} } });
+    expect(await svc.create({ ...input(), folder: ' ' })).toEqual({ ok: false, error: { code: 'project/folder-required', params: {} } });
+    expect(await svc.create({ ...input(), folder: pdf })).toEqual({ ok: false, error: { code: 'project/folder-required', params: {} } });
+    // Inside the EPUB folder: its backups would end up in the book.
+    const inBook = path.join(epub, 'proofreading');
+    expect(await svc.create({ ...input(), folder: inBook })).toEqual({ ok: false, error: { code: 'project/folder-in-epub', params: { path: inBook } } });
     const missing = path.join(dir, 'nope.pdf');
     expect(await svc.create({ ...input(), pdfPath: missing })).toEqual({ ok: false, error: { code: 'project/pdf-missing', params: { path: missing } } });
     const notPdf = path.join(dir, 'x.pdf');
@@ -59,6 +69,14 @@ describe('projects', () => {
     await writeFile(path.join(epub, 'OEBPS', 'content.opf'), '<package');
     expect(await svc.create(input())).toMatchObject({ ok: false, error: { code: 'project/epub-invalid' } });
     expect(await store.recentProjects()).toEqual([]);
+  });
+
+  test('a folder that already holds a project is refused; the project in it is kept', async () => {
+    const svc = new ProjectService(store, silentLog());
+    expect((await svc.create(input())).ok).toBe(true);
+    await svc.close();
+    expect(await new ProjectService(store, silentLog()).create({ ...input(), name: 'Other' })).toEqual({ ok: false, error: { code: 'project/exists', params: { path: folder } } });
+    expect(JSON.parse(await readFile(path.join(folder, 'project.json'), 'utf8'))).toMatchObject({ name: 'Letters I' });
   });
 
   test('the current document is remembered: reopen comes back to it', async () => {
@@ -71,9 +89,9 @@ describe('projects', () => {
 
     const store2 = new StateStore(store.dir, silentLog());
     const s = await store2.load();
-    expect(s.lastProjectId).toBe(r.value.project.id);
+    expect(s.lastProject).toBe(folder);
     const b = new ProjectService(store2, silentLog());
-    const again = await b.open(s.lastProjectId!);
+    const again = await b.open(s.lastProject!);
     expect(again.ok && again.value.currentHref).toBe('OEBPS/Text/Section0019.xhtml');
   });
 
@@ -82,8 +100,8 @@ describe('projects', () => {
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
     await svc.close();
-    expect(store.state.lastProjectId).toBeUndefined();
-    expect((await store.recentProjects()).map((p) => p.id)).toEqual([r.value.project.id]);
+    expect(store.state.lastProject).toBeUndefined();
+    expect((await store.recentProjects()).map((p) => p.path)).toEqual([folder]);
     expect(await svc.read('OEBPS/Text/cover.xhtml')).toMatchObject({ ok: false, error: { code: 'project/no-project' } });
   });
 
@@ -92,8 +110,9 @@ describe('projects', () => {
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
     await rm(epub, { recursive: true });
-    expect(await new ProjectService(store, silentLog()).open(r.value.project.id)).toMatchObject({ ok: false, error: { code: 'project/epub-missing' } });
-    expect(await svc.open('0000-missing')).toMatchObject({ ok: false, error: { code: 'project/not-found' } });
+    expect(await new ProjectService(store, silentLog()).open(folder)).toMatchObject({ ok: false, error: { code: 'project/epub-missing' } });
+    const none = path.join(dir, 'none');
+    expect(await svc.open(none)).toEqual({ ok: false, error: { code: 'project/not-found', params: { path: none } } });
   });
 
   test('read: exact text, BOM flag and hash; only documents of the book', async () => {
@@ -135,7 +154,7 @@ describe('PDF and page map', () => {
       { id: r.value.currentPdfId, path: pdf, view: { pageIndex: 0, topFraction: 0, leftFraction: 0, zoom: 'fit-width' }, pageMap: { anchorPattern: '^page(.+)$', segments: [] } },
     ]);
     expect(await svc.pdfStats()).toBeNull();
-    const id = r.value.project.id;
+    const id = r.value.id;
     const scan = r.value.currentPdfId!;
     await expect(svc.readPdf(id, scan, 0, 1)).rejects.toThrow(); // not opened yet
     const o = await svc.openPdf(id, scan);
@@ -154,9 +173,9 @@ describe('PDF and page map', () => {
     if (!r.ok) throw new Error('create failed');
     await rm(pdf);
     const scan = r.value.currentPdfId!;
-    expect(await svc.openPdf(r.value.project.id, scan)).toMatchObject({ ok: false, error: { code: 'project/pdf-missing' } });
+    expect(await svc.openPdf(r.value.id, scan)).toMatchObject({ ok: false, error: { code: 'project/pdf-missing' } });
     await writeFile(pdf, '%PDF-1.4\n');
-    expect(await svc.openPdf(r.value.project.id, scan)).toMatchObject({ ok: true, value: { size: 9 } });
+    expect(await svc.openPdf(r.value.id, scan)).toMatchObject({ ok: true, value: { size: 9 } });
     await svc.close();
   });
 
@@ -164,7 +183,7 @@ describe('PDF and page map', () => {
     const svc = new ProjectService(store, silentLog());
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
-    const id = r.value.project.id;
+    const id = r.value.id;
     const scan = r.value.currentPdfId!;
     svc.setPdfView(id, scan, { pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
     svc.setPdfView(id, scan, { pageIndex: -3, zoom: 'nonsense' });
@@ -175,7 +194,7 @@ describe('PDF and page map', () => {
     expect(svc.setPageMap('other', scan, { segments: [] })).toBeNull();
     expect(svc.setPageMap(id, 'nope', { segments: [] })).toBeNull();
     await svc.close();
-    const reopened = await new ProjectService(store, silentLog()).open(id);
+    const reopened = await new ProjectService(store, silentLog()).open(folder);
     if (!reopened.ok) throw new Error('open failed');
     expect(reopened.value.pdfs[0]!.view).toEqual({ pageIndex: 12, topFraction: 0.25, leftFraction: 0.5, zoom: 1.5 });
     expect(reopened.value.pdfs[0]!.pageMap.segments).toEqual([{ fromLabel: '7', pdfIndexOffset: 4 }]);
@@ -185,7 +204,7 @@ describe('PDF and page map', () => {
     const svc = new ProjectService(store, silentLog());
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
-    const id = r.value.project.id;
+    const id = r.value.id;
     const first = r.value.currentPdfId!;
     const pdf2 = path.join(dir, 'plates.pdf');
     await writeFile(pdf2, '%PDF-1.7\nplates\n');
@@ -232,49 +251,21 @@ describe('PDF and page map', () => {
     expect(back.value.pageMap.segments).toEqual([]);
     svc.selectPdf(id, first);
     await svc.close();
-    const reopened = await new ProjectService(store, silentLog()).open(id);
+    const reopened = await new ProjectService(store, silentLog()).open(folder);
     if (!reopened.ok) throw new Error('open failed');
     expect(reopened.value.pdfs.map((s) => s.path)).toEqual([pdf, pdf2]);
     expect(reopened.value.currentPdfId).toBe(first);
 
     // The last scan removed: the project has none, and still opens.
     const svc2 = new ProjectService(store, silentLog());
-    await svc2.open(id);
-    expect(await svc2.removePdf(id, first)).toEqual({ currentPdfId: back.value.id });
-    expect(await svc2.removePdf(id, back.value.id)).toEqual({ currentPdfId: null });
+    const o2 = await svc2.open(folder);
+    if (!o2.ok) throw new Error('open failed');
+    expect(await svc2.removePdf(o2.value.id, first)).toEqual({ currentPdfId: back.value.id });
+    expect(await svc2.removePdf(o2.value.id, back.value.id)).toEqual({ currentPdfId: null });
     expect(await svc2.pdfStats()).toBeNull();
     await svc2.close();
-    const empty = await new ProjectService(store, silentLog()).open(id);
+    const empty = await new ProjectService(store, silentLog()).open(folder);
     expect(empty.ok && [empty.value.pdfs, empty.value.currentPdfId]).toEqual([[], null]);
-  });
-
-  test('a version 1 project file: its PDF, view and page map become the one scan', async () => {
-    const id = 'legacy-1';
-    const file = path.join(store.dir, 'projects', `${id}.json`);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(
-      file,
-      JSON.stringify({
-        schemaVersion: 1,
-        id,
-        name: 'Old',
-        pdfPath: pdf,
-        epubRoot: epub,
-        pdfView: { pageIndex: 7, topFraction: 0.5, leftFraction: 0, zoom: 1.25 },
-        pageMap: { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '3', pdfIndexOffset: 5 }] },
-      }),
-    );
-    const svc = new ProjectService(store, silentLog());
-    const r = await svc.open(id);
-    if (!r.ok) throw new Error('open failed');
-    expect(r.value.pdfs).toEqual([
-      { id: r.value.currentPdfId, path: pdf, view: { pageIndex: 7, topFraction: 0.5, leftFraction: 0, zoom: 1.25 }, pageMap: { anchorPattern: '^page(.+)$', segments: [{ fromLabel: '3', pdfIndexOffset: 5 }] } },
-    ]);
-    await svc.close();
-    const stored = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
-    expect(stored).toMatchObject({ schemaVersion: 2, currentPdfId: r.value.currentPdfId, pdfs: [{ path: pdf }] });
-    expect(stored).not.toHaveProperty('pdfPath');
-    expect(stored).not.toHaveProperty('pageMap');
   });
 
   test('project settings: <i>/<b> by default, stored per project, patched field by field, sanitized', async () => {
@@ -285,14 +276,13 @@ describe('PDF and page map', () => {
     expect(svc.setSettings({ newTags: { italic: 'em' } })).toEqual({ newTags: { italic: 'em', bold: 'b' } });
     expect(svc.setSettings({ newTags: { bold: 'strong', italic: 'span' } })).toEqual({ newTags: { italic: 'em', bold: 'strong' } });
     expect(svc.setSettings('nonsense')).toEqual({ newTags: { italic: 'em', bold: 'strong' } });
-    const id = r.value.project.id;
     await svc.close();
     expect(svc.setSettings({ newTags: { italic: 'i' } })).toBeNull();
-    const reopened = await new ProjectService(store, silentLog()).open(id);
+    const reopened = await new ProjectService(store, silentLog()).open(folder);
     if (!reopened.ok) throw new Error('open failed');
     expect(reopened.value.settings).toEqual({ newTags: { italic: 'em', bold: 'strong' } });
     // Another project keeps its own.
-    const other = await new ProjectService(store, silentLog()).create({ ...input(), name: 'Other' });
+    const other = await new ProjectService(store, silentLog()).create({ ...input(), folder: path.join(dir, 'other'), name: 'Other' });
     expect(other.ok && other.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' } });
   });
 
@@ -301,7 +291,7 @@ describe('PDF and page map', () => {
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
     expect(r.value.errata).toEqual([]);
-    const id = r.value.project.id;
+    const id = r.value.id;
     const pos = (offset: number) => ({ href: 'OEBPS/Text/Section0001.xhtml', blockIndex: 2, offset, affinity: 'before' });
     const e = {
       id: 'e1',
@@ -320,8 +310,58 @@ describe('PDF and page map', () => {
     expect(svc.setErrata(id, [e, { id: 'broken' }])).toEqual([e]);
     expect(svc.setErrata('other', [])).toBeNull();
     await svc.close();
-    const reopened = await new ProjectService(store, silentLog()).open(id);
+    const reopened = await new ProjectService(store, silentLog()).open(folder);
     if (!reopened.ok) throw new Error('open failed');
     expect(reopened.value.errata).toEqual([e]);
+  });
+});
+
+describe('save project as', () => {
+  test('copies the project, its backups and drafts to a new folder and opens it there; the original stays', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    const id = r.value.id;
+    const href = 'OEBPS/Text/Section0001.xhtml';
+    const d = await svc.read(href);
+    if (!d.ok) throw new Error('read failed');
+    await svc.save({ projectId: id, href, content: d.value.content.replace('</body>', '<p>x</p></body>'), bom: d.value.bom, expectedHash: d.value.hash });
+    await svc.writeRecovery(id, href, 'draft', false, null);
+    svc.setSettings({ newTags: { italic: 'em' } });
+
+    const copy = path.join(dir, 'copy');
+    const s = await svc.saveAs(id, copy);
+    if (!s.ok) throw new Error(`save as failed: ${s.error.code}`);
+    expect(s.value.id).not.toBe(id);
+    expect(s.value.project.path).toBe(copy);
+    expect(s.value.settings.newTags.italic).toBe('em');
+    expect(svc.folder).toBe(copy);
+    expect((await svc.listRecovery(s.value.id)).map((e) => e.content)).toEqual(['draft']);
+    expect(await readdir(path.join(copy, 'backups', 'originals', 'OEBPS', 'Text'))).toEqual(['Section0001.xhtml']);
+    // The old opening's id is refused now.
+    expect(svc.setErrata(id, [])).toBeNull();
+    // The original folder is untouched and still opens; both are in the recent list, the copy first.
+    expect(JSON.parse(await readFile(path.join(folder, 'project.json'), 'utf8'))).toMatchObject({ settings: { newTags: { italic: 'em' } } });
+    expect((await store.recentProjects()).map((p) => p.path)).toEqual([copy, folder]);
+    expect(store.state.lastProject).toBe(copy);
+    await svc.close();
+    expect((await new ProjectService(store, silentLog()).open(folder)).ok).toBe(true);
+  });
+
+  test('refused: the same folder, a folder with a project, a folder in the EPUB, another opening', async () => {
+    const svc = new ProjectService(store, silentLog());
+    const r = await svc.create(input());
+    if (!r.ok) throw new Error('create failed');
+    const id = r.value.id;
+    const taken = path.join(dir, 'taken');
+    await new ProjectService(store, silentLog()).create({ ...input(), folder: taken });
+    expect(await svc.saveAs(id, folder)).toEqual({ ok: false, error: { code: 'project/exists', params: { path: folder } } });
+    expect(await svc.saveAs(id, taken)).toEqual({ ok: false, error: { code: 'project/exists', params: { path: taken } } });
+    const inBook = path.join(epub, 'p');
+    expect(await svc.saveAs(id, inBook)).toEqual({ ok: false, error: { code: 'project/folder-in-epub', params: { path: inBook } } });
+    expect(await svc.saveAs('other', path.join(dir, 'x'))).toMatchObject({ ok: false, error: { code: 'project/no-project' } });
+    // Still open where it was.
+    expect(svc.folder).toBe(folder);
+    expect(svc.setErrata(id, [])).toEqual([]);
   });
 });

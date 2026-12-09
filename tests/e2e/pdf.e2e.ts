@@ -24,7 +24,6 @@ let epub: string;
 let pdf: string;
 let app: ElectronApplication;
 let page: Page;
-let projectId: string;
 
 const sha = async (f: string) => createHash('sha256').update(await readFile(f)).digest('hex');
 
@@ -99,9 +98,8 @@ beforeAll(async () => {
   await writeFile(pdf, makePdf(PAGES));
   await launch();
   await page.waitForSelector('.welcome');
-  const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'PDF', pdfPath: pdf, epubRoot: epub });
+  const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'PDF', pdfPath: pdf, epubRoot: epub });
   if (!r.ok) throw new Error(JSON.stringify(r.error));
-  projectId = r.value.project.id;
   await page.reload();
   await openWorkspace();
   await page.selectOption('.document-select', DOC);
@@ -292,7 +290,7 @@ describe('Phase 5 PDF viewer (E2E)', () => {
     const exited = new Promise<void>((r) => app.process().once('exit', () => r()));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await exited;
-    const stored = JSON.parse(await readFile(path.join(userData, 'projects', `${projectId}.json`), 'utf8')) as { pdfs: { view: unknown; pageMap: { segments: unknown[] } }[] };
+    const stored = JSON.parse(await readFile(path.join(dir, 'project', 'project.json'), 'utf8')) as { pdfs: { view: unknown; pageMap: { segments: unknown[] } }[] };
     expect(stored.pdfs).toHaveLength(1);
     expect(stored.pdfs[0]!.view).toEqual(before);
     expect(stored.pdfs[0]!.pageMap.segments).toEqual([
@@ -377,7 +375,7 @@ describe('Phase 5 PDF viewer (E2E)', () => {
     const exited = new Promise<void>((r) => app.process().once('exit', () => r()));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await exited;
-    const stored = JSON.parse(await readFile(path.join(userData, 'projects', `${projectId}.json`), 'utf8')) as { pdfs: unknown[]; currentPdfId: unknown };
+    const stored = JSON.parse(await readFile(path.join(dir, 'project', 'project.json'), 'utf8')) as { pdfs: unknown[]; currentPdfId: unknown };
     expect([stored.pdfs, stored.currentPdfId]).toEqual([[], null]);
     await launch();
     await page.waitForSelector('.workspace .pdf-no-scan');

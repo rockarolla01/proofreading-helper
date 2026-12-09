@@ -11,13 +11,16 @@ import { DEFAULT_VIEW, sanitizeView, type ViewSettings } from '../shared/view.js
 import { Debouncer, writeJsonAtomic } from './atomic.js';
 
 /**
- * State files in the app data folder (ARCHITECTURE §6.5): `app-state.json` and `projects/<id>.json`, written
- * atomically, debounced 1 s, each with a schema version.
+ * State files (ARCHITECTURE §6.5): `app-state.json` in the app data folder, and `project.json` in each project's
+ * own folder, which the person chooses. Written atomically, debounced 1 s, each with a schema version.
  */
 
-export const APP_STATE_VERSION = 1;
-/** 2: several scans (`pdfs`, `currentPdfId`) instead of `pdfPath`, `pdfView` and `pageMap`; version 1 files are read. */
-export const PROJECT_VERSION = 2;
+/** 2: projects are folders (`lastProject`, `recentProjects` are their paths). */
+export const APP_STATE_VERSION = 2;
+/** 3: the project is its folder (`project.json` in it). */
+export const PROJECT_VERSION = 3;
+/** The project file in a project folder. */
+export const PROJECT_FILE = 'project.json';
 export const MAX_RECENT = 10;
 export const DEFAULT_PANE_SIZES: PaneSizes = [0.45, 0.3, 0.25];
 
@@ -34,9 +37,10 @@ export interface AppState {
   window?: WindowBounds;
   /** Global: the preferred layout, not per project. */
   paneSizes: PaneSizes;
-  lastProjectId?: string;
-  /** Most recent first. */
-  recentProjectIds: string[];
+  /** The folder of the project open at exit, reopened on start. */
+  lastProject?: string;
+  /** Project folders, most recent first. */
+  recentProjects: string[];
   /** `'system'` or a locale code (§4.1). */
   uiLanguage: string;
   /** Global view settings of the text pane (§8). */
@@ -45,8 +49,10 @@ export interface AppState {
   settings: AppSettings;
 }
 
+/** `project.json`. The project is found by its folder; `id` only tells two openings or copies apart. */
 export interface ProjectFile {
   schemaVersion: number;
+  /** Random; IPC calls that change the project name it (`OpenedProject.id`). A *Save as* copy gets a new one. */
   id: string;
   name: string;
   epubRoot: string;
@@ -66,7 +72,7 @@ export interface ProjectFile {
 
 export class StoreError extends Error {
   constructor(
-    readonly code: 'not-found' | 'unreadable',
+    readonly code: 'not-found' | 'unreadable' | 'exists',
     message: string,
   ) {
     super(message);
@@ -80,12 +86,17 @@ export interface Logger {
 }
 
 export function defaultAppState(): AppState {
-  return { schemaVersion: APP_STATE_VERSION, paneSizes: [...DEFAULT_PANE_SIZES], recentProjectIds: [], uiLanguage: 'system', view: { ...DEFAULT_VIEW }, settings: { ...DEFAULT_SETTINGS } };
+  return { schemaVersion: APP_STATE_VERSION, paneSizes: [...DEFAULT_PANE_SIZES], recentProjects: [], uiLanguage: 'system', view: { ...DEFAULT_VIEW }, settings: { ...DEFAULT_SETTINGS } };
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const str = (x: unknown): x is string => typeof x === 'string';
+
+/** The same file, as Windows compares paths (case-insensitive there). */
+export const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+/** A key for a folder: absolute, compared the way the platform compares paths. */
+const folderKey = (dir: string) => (process.platform === 'win32' ? path.resolve(dir).toLowerCase() : path.resolve(dir));
 
 /** Valid pane sizes: three positive fractions; normalized to sum to 1. */
 export function sanitizePaneSizes(x: unknown): PaneSizes | undefined {
@@ -102,8 +113,11 @@ function sanitizeAppState(raw: unknown): AppState {
     s.window = { x: w.x, y: w.y, width: w.width, height: w.height, maximized: w.maximized === true };
   }
   s.paneSizes = sanitizePaneSizes(raw.paneSizes) ?? s.paneSizes;
-  if (str(raw.lastProjectId)) s.lastProjectId = raw.lastProjectId;
-  if (Array.isArray(raw.recentProjectIds)) s.recentProjectIds = [...new Set(raw.recentProjectIds.filter(str))].slice(0, MAX_RECENT);
+  if (str(raw.lastProject) && raw.lastProject) s.lastProject = raw.lastProject;
+  if (Array.isArray(raw.recentProjects)) {
+    for (const d of raw.recentProjects) if (str(d) && d && !s.recentProjects.some((x) => samePath(x, d))) s.recentProjects.push(d);
+    s.recentProjects = s.recentProjects.slice(0, MAX_RECENT);
+  }
   if (str(raw.uiLanguage)) s.uiLanguage = raw.uiLanguage;
   s.view = sanitizeView(raw.view);
   s.settings = sanitizeSettings(raw.settings);
@@ -111,6 +125,7 @@ function sanitizeAppState(raw: unknown): AppState {
 }
 
 const PDF_ID = /^[a-z0-9-]{1,64}$/;
+const PROJECT_ID = PDF_ID;
 
 /** A scan as stored; `null` when it has no id or path. */
 function sanitizePdfSource(raw: unknown): PdfSource | null {
@@ -124,20 +139,17 @@ export function newPdfSource(pdfPath: string): PdfSource {
 
 const emptyPageMap = (): PageMap => ({ anchorPattern: DEFAULT_ANCHOR_PATTERN, segments: [] });
 
-function sanitizeProject(raw: unknown, id: string): ProjectFile {
+function sanitizeProject(raw: unknown, file: string): ProjectFile {
   if (!isObject(raw) || !str(raw.name) || !str(raw.epubRoot)) {
-    throw new StoreError('unreadable', `project ${id}: missing name or paths`);
+    throw new StoreError('unreadable', `${file}: missing name or paths`);
   }
   const now = new Date().toISOString();
-  const p = newProjectFile({ id, name: raw.name, epubRoot: raw.epubRoot, pdfs: [] }, now);
+  const p = newProjectFile({ name: raw.name, epubRoot: raw.epubRoot, pdfs: [] }, now);
+  if (str(raw.id) && PROJECT_ID.test(raw.id)) p.id = raw.id;
   p.createdAt = str(raw.createdAt) ? raw.createdAt : now;
   p.openedAt = str(raw.openedAt) ? raw.openedAt : p.createdAt;
-  // Fields later phases fill in are kept as they are when present.
   if (Array.isArray(raw.pdfs)) {
     for (const s of raw.pdfs.map(sanitizePdfSource)) if (s && !p.pdfs.some((x) => x.id === s.id)) p.pdfs.push(s);
-  } else if (str(raw.pdfPath) && raw.pdfPath) {
-    // Version 1: one scan, its page map and view at the top level.
-    p.pdfs.push({ id: randomUUID(), path: raw.pdfPath, view: sanitizePdfView(raw.pdfView), pageMap: sanitizePageMap(raw.pageMap) });
   }
   p.currentPdfId = str(raw.currentPdfId) && p.pdfs.some((s) => s.id === raw.currentPdfId) ? raw.currentPdfId : (p.pdfs[0]?.id ?? null);
   p.settings = sanitizeProjectSettings(raw.settings);
@@ -153,10 +165,10 @@ function sanitizeProject(raw: unknown, id: string): ProjectFile {
   return p;
 }
 
-export function newProjectFile(input: { id: string; name: string; epubRoot: string; pdfs: PdfSource[] }, now: string): ProjectFile {
+export function newProjectFile(input: { name: string; epubRoot: string; pdfs: PdfSource[] }, now: string): ProjectFile {
   return {
     schemaVersion: PROJECT_VERSION,
-    id: input.id,
+    id: randomUUID(),
     name: input.name,
     epubRoot: input.epubRoot,
     createdAt: now,
@@ -170,20 +182,23 @@ export function newProjectFile(input: { id: string; name: string; epubRoot: stri
   };
 }
 
-export function summary(p: ProjectFile): ProjectSummary {
-  return { id: p.id, name: p.name, epubRoot: p.epubRoot, openedAt: p.openedAt };
+export function summary(dir: string, p: ProjectFile): ProjectSummary {
+  return { path: dir, name: p.name, epubRoot: p.epubRoot, openedAt: p.openedAt };
 }
 
-const PROJECT_ID = /^[a-z0-9-]{1,64}$/;
+/** `project.json` of a project folder. */
+export const projectFilePath = (dir: string) => path.join(dir, PROJECT_FILE);
 
 export class StateStore {
   private app: AppState = defaultAppState();
   /** Set when app-state.json was written by a newer version: we never overwrite it. */
   private appReadOnly = false;
   private readonly appWriter: Debouncer;
+  /** Pending project writes, by folder (`folderKey`). */
   private readonly projectWriters = new Map<string, { file: ProjectFile; writer: Debouncer }>();
 
   constructor(
+    /** The app data folder: `app-state.json` (and the logs). */
     readonly dir: string,
     private readonly log: Logger,
     private readonly debounceMs = 1000,
@@ -193,11 +208,6 @@ export class StateStore {
 
   get appStatePath(): string {
     return path.join(this.dir, 'app-state.json');
-  }
-
-  projectPath(id: string): string {
-    if (!PROJECT_ID.test(id)) throw new StoreError('not-found', `bad project id ${id}`);
-    return path.join(this.dir, 'projects', `${id}.json`);
   }
 
   async load(): Promise<AppState> {
@@ -224,69 +234,87 @@ export class StateStore {
     this.appWriter.schedule();
   }
 
-  async readProject(id: string): Promise<ProjectFile> {
-    const cached = this.projectWriters.get(id);
+  /** The project in folder `dir`. */
+  async readProject(dir: string): Promise<ProjectFile> {
+    const cached = this.projectWriters.get(folderKey(dir));
     if (cached) return structuredClone(cached.file);
-    const raw = await this.readJson(this.projectPath(id));
-    if (raw === undefined) throw new StoreError('not-found', `project ${id} not found`);
+    const file = projectFilePath(dir);
+    const raw = await this.readJson(file);
+    if (raw === undefined) throw new StoreError('not-found', `${file} not found`);
     if (isObject(raw) && finite(raw.schemaVersion) && raw.schemaVersion > PROJECT_VERSION) {
-      throw new StoreError('unreadable', `project ${id} has schema version ${raw.schemaVersion}`);
+      throw new StoreError('unreadable', `${file} has schema version ${raw.schemaVersion}`);
     }
-    return sanitizeProject(raw, id);
+    return sanitizeProject(raw, file);
   }
 
-  async createProject(input: { name: string; pdfPath: string; epubRoot: string }): Promise<ProjectFile> {
-    const file = newProjectFile({ id: randomUUID(), name: input.name, epubRoot: input.epubRoot, pdfs: [newPdfSource(input.pdfPath)] }, new Date().toISOString());
-    this.writeProject(file);
-    await this.flushProject(file.id);
+  /** Whether folder `dir` holds a project. */
+  async hasProject(dir: string): Promise<boolean> {
+    if (this.projectWriters.has(folderKey(dir))) return true;
+    return (await fs.stat(projectFilePath(dir)).catch(() => null))?.isFile() === true;
+  }
+
+  /** A new project in folder `dir` (created if needed). A folder that already holds a project is refused. */
+  async createProject(dir: string, input: { name: string; pdfPath: string; epubRoot: string }): Promise<ProjectFile> {
+    const file = newProjectFile({ name: input.name, epubRoot: input.epubRoot, pdfs: [newPdfSource(input.pdfPath)] }, new Date().toISOString());
+    await this.writeNewProject(dir, file);
     return structuredClone(file);
   }
 
-  /** Schedule a write of the project file (debounced). */
-  writeProject(file: ProjectFile): void {
-    let entry = this.projectWriters.get(file.id);
+  /** Write `file` as the project of folder `dir` now (Save as, a new project). Refused if `dir` holds a project. */
+  async writeNewProject(dir: string, file: ProjectFile): Promise<void> {
+    if (await this.hasProject(dir)) throw new StoreError('exists', `${projectFilePath(dir)} exists`);
+    await fs.mkdir(dir, { recursive: true });
+    this.writeProject(dir, file);
+    await this.flushProject(dir);
+  }
+
+  /** Schedule a write of the project of folder `dir` (debounced). */
+  writeProject(dir: string, file: ProjectFile): void {
+    const key = folderKey(dir);
+    let entry = this.projectWriters.get(key);
     if (!entry) {
-      const id = file.id;
+      const target = projectFilePath(dir);
       const writer = new Debouncer(
-        () => writeJsonAtomic(this.projectPath(id), this.projectWriters.get(id)!.file),
+        () => writeJsonAtomic(target, this.projectWriters.get(key)!.file),
         this.debounceMs,
-        (e) => this.log.error(`project ${id}: ${String(e)}`),
+        (e) => this.log.error(`${target}: ${String(e)}`),
       );
       entry = { file, writer };
-      this.projectWriters.set(id, entry);
+      this.projectWriters.set(key, entry);
     }
     entry.file = structuredClone(file);
     entry.writer.schedule();
   }
 
-  async flushProject(id: string): Promise<void> {
-    await this.projectWriters.get(id)?.writer.flush();
+  /** Write the project of folder `dir` now if a write is pending. */
+  async flushProject(dir: string): Promise<void> {
+    await this.projectWriters.get(folderKey(dir))?.writer.flush();
   }
 
   /** Recent projects that can still be read, most recent first. */
   async recentProjects(): Promise<ProjectSummary[]> {
     const out: ProjectSummary[] = [];
-    for (const id of this.app.recentProjectIds) {
+    for (const dir of this.app.recentProjects) {
       try {
-        out.push(summary(await this.readProject(id)));
+        out.push(summary(dir, await this.readProject(dir)));
       } catch (e) {
-        this.log.warn(`recent project ${id} skipped: ${String(e)}`);
+        this.log.warn(`recent project ${dir} skipped: ${String(e)}`);
       }
     }
     return out;
   }
 
-  markOpened(id: string): void {
+  markOpened(dir: string): void {
     this.update((s) => {
-      s.lastProjectId = id;
-      s.recentProjectIds = [id, ...s.recentProjectIds.filter((x) => x !== id)].slice(0, MAX_RECENT);
+      s.lastProject = dir;
+      s.recentProjects = [dir, ...s.recentProjects.filter((x) => !samePath(x, dir))].slice(0, MAX_RECENT);
     });
   }
 
-  removeRecent(id: string): void {
+  removeRecent(dir: string): void {
     this.update((s) => {
-      s.recentProjectIds = s.recentProjectIds.filter((x) => x !== id);
-      if (s.lastProjectId === id) delete s.lastProjectId;
+      s.recentProjects = s.recentProjects.filter((x) => !samePath(x, dir));
+      if (s.lastProject !== undefined && samePath(s.lastProject, dir)) delete s.lastProject;
     });
   }
 

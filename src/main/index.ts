@@ -5,14 +5,15 @@ import {
   createTranslator,
   resolveLocale,
   stripAccessKey,
+  type MessageKey,
   type Translator,
 } from '../shared/i18n/index.js';
-import { channel, type Api, type Events, type LanguageState, type OpenedProject, type Result, type UnsavedChoice } from '../shared/ipc.js';
-import { validateNewProject } from './book.js';
+import { channel, type Api, type AppError, type Events, type LanguageState, type OpenedProject, type Result, type UnsavedChoice } from '../shared/ipc.js';
+import { isInside, validateNewProject } from './book.js';
 import { initLog } from './log.js';
 import { editMenuTemplate, menuTemplate } from './menu.js';
 import { ProjectService } from './projects.js';
-import { sanitizePaneSizes, StateStore, type WindowBounds } from './store.js';
+import { samePath, sanitizePaneSizes, StateStore, type WindowBounds } from './store.js';
 import { sanitizeSettings, type AppSettings, type ProjectSettings } from '../shared/settings.js';
 import { sanitizeView, type ViewSettings } from '../shared/view.js';
 
@@ -20,7 +21,8 @@ const dev = !app.isPackaged;
 /** Automated runs: an off-screen, inactive window (pdf.js and rAF are throttled for hidden windows, §10). */
 const e2e = process.env.EPW_E2E === '1';
 
-// State and logs live in %APPDATA%\EpubProofreader (§6.5); tests point this at a temp folder.
+// App state and logs live in %APPDATA%\EpubProofreader (§6.5), projects in folders the person chooses; tests point
+// this at a temp folder.
 app.setPath('userData', process.env.EPW_USER_DATA ?? path.join(app.getPath('appData'), 'EpubProofreader'));
 if (e2e) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
@@ -247,7 +249,9 @@ async function rebuildMenu(): Promise<void> {
     {
       newProject: () => send('command', { type: 'newProject' }),
       // Through the renderer, so it saves its drafts first.
-      openRecent: (id) => send('command', { type: 'openProject', id }),
+      openProject: () => void chooseProjectToOpen(),
+      openRecent: (folder) => send('command', { type: 'openProject', path: folder }),
+      saveProjectAs: () => void chooseSaveAsFolder(),
       closeProject: () => send('command', { type: 'closeProject' }),
       save: () => send('command', { type: 'save' }),
       saveAll: () => send('command', { type: 'saveAll' }),
@@ -322,10 +326,46 @@ async function setLanguage(setting: string): Promise<LanguageState> {
 
 // ---------------------------------------------------------------- projects
 
-async function openProject(id: string): Promise<Result<OpenedProject>> {
+async function openProject(folder: string): Promise<Result<OpenedProject>> {
   await closeProject();
-  const r = await projects.open(id);
+  const r = await projects.open(folder);
   return afterOpen(r);
+}
+
+function errorMessage(e: AppError): string {
+  return t.t(`error.${e.code}` as MessageKey, e.params);
+}
+
+async function showError(message: string): Promise<void> {
+  if (!win) return;
+  await dialog.showMessageBox(win, { type: 'error', title: t.t('app.name'), message, buttons: [t.t('dialog.ok')], noLink: true });
+}
+
+/** A native folder dialog; `create`: the person may make a new folder in it. */
+async function chooseFolder(title: string, create: boolean): Promise<string | null> {
+  if (!win) return null;
+  const r = await dialog.showOpenDialog(win, { title, properties: create ? ['openDirectory', 'createDirectory', 'promptToCreate'] : ['openDirectory'] });
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+/** File → Open project…: a folder that holds a project, opened through the renderer (it saves its drafts first). */
+async function chooseProjectToOpen(): Promise<void> {
+  const folder = await chooseFolder(t.t('dialog.chooseProject.open'), false);
+  if (!folder) return;
+  if (!(await store.hasProject(folder))) return showError(t.t('dialog.chooseProject.notProject'));
+  send('command', { type: 'openProject', path: folder });
+}
+
+/** File → Save project as…: a new folder, checked here, then saved through the renderer (it saves its drafts first). */
+async function chooseSaveAsFolder(): Promise<void> {
+  const p = projects.project;
+  const current = projects.folder;
+  if (!p || !current) return;
+  const folder = await chooseFolder(t.t('dialog.chooseProject.saveAs'), true);
+  if (!folder) return;
+  if (isInside(p.epubRoot, folder)) return showError(errorMessage({ code: 'project/folder-in-epub', params: { path: folder } }));
+  if (samePath(path.resolve(folder), current) || (await store.hasProject(folder))) return showError(t.t('dialog.chooseProject.exists'));
+  send('command', { type: 'saveProjectAs', path: folder });
 }
 
 async function closeProject(): Promise<void> {
@@ -366,7 +406,7 @@ const isString = (x: unknown): x is string => typeof x === 'string';
 
 function registerIpc(): void {
   handle('getInitialState', async () => {
-    const lastId = store.state.lastProjectId;
+    const last = store.state.lastProject;
     const state = {
       language: languageState(),
       paneSizes: store.state.paneSizes,
@@ -376,14 +416,14 @@ function registerIpc(): void {
       appVersion: app.getVersion(),
       dev,
     };
-    if (!lastId || projects.project) {
-      const p = projects.project;
-      if (!p) return state;
+    const open = projects.folder;
+    if (!last || open) {
+      if (!open) return state;
       // A renderer reload: hand back the project that is already open.
-      const r = await projects.open(p.id);
-      return { ...state, lastProject: await afterOpen(r) };
+      await projects.close();
+      return { ...state, lastProject: await afterOpen(await projects.open(open)) };
     }
-    return { ...state, lastProject: await afterOpen(await projects.open(lastId)) };
+    return { ...state, lastProject: await afterOpen(await projects.open(last)) };
   });
 
   handle('choosePdf', async () => {
@@ -402,26 +442,39 @@ function registerIpc(): void {
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
 
+  handle('chooseProjectFolder', () => chooseFolder(t.t('dialog.chooseProject.new'), true));
+
   handle('createProject', async (_e, input) => {
-    if (!input || !isString(input.name) || !isString(input.pdfPath) || !isString(input.epubRoot)) throw new Error('bad input');
-    const v = { name: input.name, pdfPath: input.pdfPath, epubRoot: input.epubRoot };
+    if (!input || !isString(input.folder) || !isString(input.name) || !isString(input.pdfPath) || !isString(input.epubRoot)) throw new Error('bad input');
+    const v = { folder: input.folder, name: input.name, pdfPath: input.pdfPath, epubRoot: input.epubRoot };
     // Validate first: a mistake in the dialog must not close the open project.
     const checked = await validateNewProject(v);
     if (!checked.ok) return checked;
+    if (await store.hasProject(checked.value.folder)) return { ok: false, error: { code: 'project/exists', params: { path: checked.value.folder } } };
     await closeProject();
     return afterOpen(await projects.create(v));
   });
 
-  handle('openProject', async (_e, id) => {
-    if (!isString(id)) throw new Error('bad id');
-    return openProject(id);
+  handle('openProject', async (_e, folder) => {
+    if (!isString(folder)) throw new Error('bad folder');
+    return openProject(folder);
+  });
+
+  handle('saveProjectAs', async (_e, projectId, folder) => {
+    if (!isString(projectId) || !isString(folder)) throw new Error('bad folder');
+    const r = await projects.saveAs(projectId, folder);
+    if (r.ok) return afterOpen(r);
+    await showError(`${t.t('dialog.saveAs.failed')}\n\n${errorMessage(r.error)}`);
+    // The copy was made but could not be opened: the old project is closed too.
+    if (!projects.project) send('projectChanged', await afterOpen(r));
+    return r;
   });
 
   handle('closeProject', () => closeProject());
 
-  handle('removeRecent', async (_e, id) => {
-    if (!isString(id)) throw new Error('bad id');
-    store.removeRecent(id);
+  handle('removeRecent', async (_e, folder) => {
+    if (!isString(folder)) throw new Error('bad folder');
+    store.removeRecent(folder);
     await rebuildMenu();
     return store.recentProjects();
   });

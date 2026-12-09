@@ -3,7 +3,7 @@ import type { AppError, NewProjectInput } from '../../shared/ipc.js';
 import { api } from './api.js';
 import { errorText, useI18n } from './i18n.js';
 
-/** Choose the PDF and the EPUB folder, name the project. Main validates and opens it. */
+/** Choose the PDF, the EPUB folder and the project folder, name the project. Main validates and opens it. */
 export function NewProjectDialog({ onCreate, onCancel }: { onCreate: (input: NewProjectInput) => Promise<AppError | null>; onCancel: () => void }) {
   const i18n = useI18n();
   const ids = useId();
@@ -11,6 +11,7 @@ export function NewProjectDialog({ onCreate, onCancel }: { onCreate: (input: New
   const [name, setName] = useState('');
   const [pdfPath, setPdf] = useState('');
   const [epubRoot, setEpub] = useState('');
+  const [folder, setFolder] = useState('');
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -30,11 +31,15 @@ export function NewProjectDialog({ onCreate, onCancel }: { onCreate: (input: New
     const p = await api.chooseEpubFolder();
     if (p) setEpub(p);
   };
+  const chooseFolder = async () => {
+    const p = await api.chooseProjectFolder();
+    if (p) setFolder(p);
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const err = await onCreate({ name, pdfPath, epubRoot });
+    const err = await onCreate({ folder, name, pdfPath, epubRoot });
     setBusy(false);
     if (err) setError(err);
   };
@@ -74,6 +79,17 @@ export function NewProjectDialog({ onCreate, onCancel }: { onCreate: (input: New
           </button>
         </div>
         <p className="hint">{i18n.t('newProject.hint')}</p>
+
+        <span className="label" id={`${ids}-folder`}>
+          {i18n.t('newProject.folder')}
+        </span>
+        <div className="file-row" aria-labelledby={`${ids}-folder`}>
+          <span className={folder ? 'path' : 'path muted'} data-content={folder ? '' : undefined}>{folder || i18n.t('newProject.notChosen')}</span>
+          <button type="button" onClick={() => void chooseFolder()}>
+            {i18n.t('newProject.choose')}
+          </button>
+        </div>
+        <p className="hint">{i18n.t('newProject.folderHint')}</p>
 
         {error && (
           <p className="banner error" role="alert">

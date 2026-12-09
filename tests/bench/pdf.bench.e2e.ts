@@ -75,7 +75,7 @@ describe.runIf(PDF && EPUB)('PDF benchmark: EPW_BENCH_PDF', () => {
     });
     page = await app.firstWindow();
     await page.waitForSelector('.welcome');
-    const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'Bench', pdfPath: PDF!, epubRoot: EPUB! });
+    const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'Bench', pdfPath: PDF!, epubRoot: EPUB! });
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     const steps: { label: string; ms: number }[] = [];
     const step = async (label: string, fn: () => Promise<void>) => {

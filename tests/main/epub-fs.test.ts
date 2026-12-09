@@ -17,6 +17,8 @@ const DOC = 'OEBPS/Text/Section0001.xhtml';
 let dir: string;
 let epub: string;
 let state: string;
+/** The project folder: backups and recovery are kept here. */
+let folder: string;
 let store: StateStore;
 let clock: number;
 
@@ -24,6 +26,7 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'epw-save-'));
   epub = path.join(dir, 'book');
   state = path.join(dir, 'state');
+  folder = path.join(dir, 'project');
   await cp(path.join(FIXTURE_DIR, 'mini-epub'), epub, { recursive: true });
   await writeFile(path.join(dir, 'scan.pdf'), '%PDF-1.4\n%fake\n');
   store = new StateStore(state, silentLog(), 1);
@@ -40,9 +43,10 @@ type Opts = ConstructorParameters<typeof ProjectService>[2];
 async function openProject(opts: Opts = {}) {
   const log = silentLog();
   const svc = new ProjectService(store, log, { now: () => new Date((clock += 1000)), ...opts });
-  const r = await svc.create({ name: 'P', pdfPath: path.join(dir, 'scan.pdf'), epubRoot: epub });
+  // Several openProject() calls in one test: the second one opens the same folder.
+  const r = (await store.hasProject(folder)) ? await svc.open(folder) : await svc.create({ folder, name: 'P', pdfPath: path.join(dir, 'scan.pdf'), epubRoot: epub });
   if (!r.ok) throw new Error(r.error.code);
-  const id = r.value.project.id;
+  const id = r.value.id;
   const read = async (href = DOC) => {
     const d = await svc.read(href);
     if (!d.ok) throw new Error(d.error.code);
@@ -106,7 +110,7 @@ describe('write guard (§6.1)', () => {
     const r = await svc.save({ projectId: id, href: DOC, content: d.content.replace('</body>', '</bdy>'), bom: d.bom, expectedHash: d.hash });
     expect(r).toEqual({ ok: false, error: { code: 'save/invalid', params: { href: DOC } } });
     expect(await readFile(file(DOC))).toEqual(before);
-    expect(await listFiles(path.join(state, 'backups'))).toEqual([]);
+    expect(await listFiles(path.join(folder, 'backups'))).toEqual([]);
   });
 });
 
@@ -125,7 +129,7 @@ describe('save pipeline (§6.2)', () => {
     const r2 = await svc.save({ projectId: id, href: DOC, content: v2, bom: d.bom, expectedHash: sha256(disk1) });
     expect(r2).toEqual(saved(sha256(Buffer.from(v2))));
 
-    const backups = path.join(state, 'backups', id);
+    const backups = path.join(folder, 'backups');
     expect(await readFile(path.join(backups, 'originals', DOC))).toEqual(original);
     const history = await listFiles(path.join(backups, 'history', DOC));
     expect(history).toHaveLength(2);
@@ -142,10 +146,11 @@ describe('save pipeline (§6.2)', () => {
     const v1 = d.content.replace('</body>', '<p>one</p></body>');
     await first.svc.save({ projectId: first.id, href: DOC, content: v1, bom: false, expectedHash: d.hash });
     await first.svc.close();
-    await first.svc.open(first.id);
+    const re = await first.svc.open(folder);
+    if (!re.ok) throw new Error(re.error.code);
     const d2 = await first.read();
-    await first.svc.save({ projectId: first.id, href: DOC, content: v1 + '\n', bom: false, expectedHash: d2.hash });
-    expect(await readFile(path.join(state, 'backups', first.id, 'originals', DOC))).toEqual(original);
+    await first.svc.save({ projectId: re.value.id, href: DOC, content: v1 + '\n', bom: false, expectedHash: d2.hash });
+    expect(await readFile(path.join(folder, 'backups', 'originals', DOC))).toEqual(original);
   });
 
   test(`history keeps the last ${HISTORY_LIMIT} versions`, async () => {
@@ -157,7 +162,7 @@ describe('save pipeline (§6.2)', () => {
       expect(r.ok && r.value.kind).toBe('saved');
       d = await read();
     }
-    const history = path.join(state, 'backups', id, 'history', DOC);
+    const history = path.join(folder, 'backups', 'history', DOC);
     const kept = await listFiles(history);
     expect(kept).toHaveLength(HISTORY_LIMIT);
     // The newest one is the version before the last save.
@@ -170,7 +175,7 @@ describe('save pipeline (§6.2)', () => {
     const st = await fs.stat(file(DOC));
     expect(await svc.save({ projectId: id, href: DOC, content: d.content, bom: d.bom, expectedHash: d.hash })).toEqual(saved(d.hash));
     expect((await fs.stat(file(DOC))).mtimeMs).toBe(st.mtimeMs);
-    expect(await listFiles(path.join(state, 'backups'))).toEqual([]);
+    expect(await listFiles(path.join(folder, 'backups'))).toEqual([]);
   });
 
   test('external change: nothing is written, the disk hash is reported; overwriting needs that hash', async () => {
@@ -187,7 +192,7 @@ describe('save pipeline (§6.2)', () => {
     // Overwrite: the external version goes to the history first.
     expect(await svc.save({ projectId: id, href: DOC, content: mine, bom: false, expectedHash: diskHash })).toEqual(saved(sha256(Buffer.from(mine))));
     expect(await readFile(file(DOC), 'utf8')).toBe(mine);
-    const history = path.join(state, 'backups', id, 'history', DOC);
+    const history = path.join(folder, 'backups', 'history', DOC);
     expect(await readFile(path.join(history, (await listFiles(history))[0]!), 'utf8')).toBe(external);
   });
 
@@ -205,7 +210,7 @@ describe('save pipeline (§6.2)', () => {
     const r = await svc.saveCopy({ projectId: id, href: DOC, content: 'my <version>', bom: true });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(path.relative(path.join(state, 'backups', id, 'copies', DOC), r.value.path)).not.toMatch(/^\.\./);
+    expect(path.relative(path.join(folder, 'backups', 'copies', DOC), r.value.path)).not.toMatch(/^\.\./);
     expect(await readFile(r.value.path)).toEqual(Buffer.from('﻿my <version>', 'utf8'));
     expect(await listFiles(epub)).toEqual(before);
     expect(d.hash).toBe(sha256(await readFile(file(DOC))));
@@ -308,11 +313,13 @@ describe('recovery journal (§6.4)', () => {
     const d = await read();
     await svc.writeRecovery(id, DOC, 'draft', false, d.hash);
     await svc.close();
-    const corrupt = path.join(state, 'recovery', id, 'OEBPS', 'Text', 'Section0002.xhtml.json');
+    const corrupt = path.join(folder, 'recovery', 'OEBPS', 'Text', 'Section0002.xhtml.json');
     await writeFile(corrupt, '{not json');
     const again = new ProjectService(store, silentLog());
-    await again.open(id);
-    expect((await again.listRecovery(id)).map((e) => [e.href, e.content])).toEqual([[DOC, 'draft']]);
+    const re = await again.open(folder);
+    if (!re.ok) throw new Error(re.error.code);
+    expect((await again.listRecovery(re.value.id)).map((e) => [e.href, e.content])).toEqual([[DOC, 'draft']]);
+    expect(re.value.id).toBe(id);
     expect(await again.listRecovery('someone-else')).toEqual([]);
     expect(await readFile(corrupt, 'utf8')).toBe('{not json');
   });
