@@ -98,7 +98,7 @@ beforeAll(async () => {
   });
   page = await app.firstWindow();
   await page.waitForSelector('.welcome');
-  const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'Visual', pdfPath: pdf, epubRoot: epub });
+  const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'Visual', pdfPath: pdf, epubRoot: epub });
   expect(r.ok).toBe(true);
   await page.reload();
   await page.waitForSelector('.workspace .source-editor .cm-content');

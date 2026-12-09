@@ -19,9 +19,14 @@ npm run build         # build into out/
 npm start             # run the built app
 ```
 
-The first start shows *No project open*. *New project…* asks for a name, the scanned PDF and the **extracted** EPUB
-folder (the one that contains `META-INF/container.xml`). For the reference book that is
+The first start shows *No project open*. *New project…* asks for a name, the scanned PDF, the **extracted** EPUB
+folder (the one that contains `META-INF/container.xml`) and a **project folder**. For the reference book that is
 `..\lovecraft-selected-letters-epub\lovecraft-selected-letters-1\src` with a PDF from `pdf_source\`.
+
+The project folder holds `project.json` (the scans, page maps, errata list, settings and where you were) with the
+backups and recovery drafts; it must be outside the EPUB folder. *File → Open project…* (Ctrl+O) opens a project
+folder, *File → Open recent* the last ten. *File → Save project as…* copies the open project to a new folder and goes
+on there; the old folder is left as it was.
 
 A project can hold several scans of the book (another edition, the plates scanned apart). The list at the left of
 the PDF toolbar chooses the one shown; **+** adds a scan, **×** removes the one shown from the project (the file is
@@ -65,9 +70,9 @@ Shortcuts work with any keyboard layout (Ctrl+Z is the same key with the Russian
 tags in the margin, the two caret-linking switches (text caret → source, source caret → text) and *Highlight the
 word at the caret*: the word under the caret of either pane is highlighted in both the text and the source.
 
-State, logs, backups (`backups\<project>\originals`, `history`, `copies`) and the recovery journal live in
-`%APPDATA%\EpubProofreader\`. The only files written into the EPUB folder are the XHTML documents you edit (through
-a short-lived `.<name>.epw-tmp` file next to each).
+Backups (`backups\originals`, `history`, `copies`) and the recovery journal live in the project folder; app state
+(window, layout, view settings, recent projects) and logs in `%APPDATA%\EpubProofreader\`. The only files written
+into the EPUB folder are the XHTML documents you edit (through a short-lived `.<name>.epw-tmp` file next to each).
 
 ## Checks
 

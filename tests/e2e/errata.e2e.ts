@@ -74,8 +74,8 @@ async function selectText(page: Page, needle: string): Promise<void> {
 /** The text selected in the text pane. */
 const selected = (page: Page) => page.evaluate(() => document.getSelection()!.toString());
 
-async function errataOnDisk(id: string, ok: (list: Erratum[]) => boolean): Promise<Erratum[]> {
-  const file = path.join(userData, 'projects', `${id}.json`);
+async function errataOnDisk(ok: (list: Erratum[]) => boolean): Promise<Erratum[]> {
+  const file = path.join(dir, 'project', 'project.json');
   for (let i = 0; i < 50; i++) {
     const x = await readFile(file, 'utf8').then((t) => JSON.parse(t) as { errata?: Erratum[] }, () => null);
     if (x?.errata && ok(x.errata)) return x.errata;
@@ -89,9 +89,8 @@ describe('Errata list (E2E)', () => {
     const { app, page } = await launch();
     const before = [await readFile(docPath(FIRST), 'utf8'), await readFile(docPath(SECOND), 'utf8')];
     try {
-      const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'Errata', pdfPath: pdf, epubRoot: epub });
+      const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'Errata', pdfPath: pdf, epubRoot: epub });
       if (!r.ok) throw new Error('create failed');
-      const id = r.value.project.id;
       await page.reload();
       await page.waitForSelector('.workspace .source-editor .cm-content');
       await show(page, SECOND);
@@ -107,7 +106,7 @@ describe('Errata list (E2E)', () => {
       await page.keyboard.type('nonsensical');
       await page.keyboard.press('Enter');
       await page.waitForSelector('.erratum-dialog', { state: 'detached' });
-      let list = await errataOnDisk(id, (l) => l.length === 1);
+      let list = await errataOnDisk((l) => l.length === 1);
       expect(list[0]).toMatchObject({ href: SECOND, page: '4', original: 'nonsenical', correction: 'nonsensical' });
       // The focus is back in the text pane.
       await page.waitForFunction(() => document.activeElement?.closest('.visual-pane') !== null);
@@ -125,7 +124,7 @@ describe('Errata list (E2E)', () => {
       expect(await page.textContent('.erratum-original mark')).toBe('Venus');
       await page.fill('.erratum-note', 'check the scan');
       await page.click('.erratum-dialog [data-choice="save"]');
-      list = await errataOnDisk(id, (l) => l.length === 2);
+      list = await errataOnDisk((l) => l.length === 2);
       expect(list[1]).toMatchObject({ page: '5', original: 'Venus', correction: 'Venus', note: 'check the scan' });
 
       // Right-click: the native context menu (stubbed here to choose Add to errata list) opens the same dialog.
@@ -144,7 +143,7 @@ describe('Errata list (E2E)', () => {
       expect(await app.evaluate(() => (globalThis as { epwMenuLabels?: string[] }).epwMenuLabels)).toEqual(['Cu&t', '&Copy', '&Paste', '', 'Add to &errata list']);
       await page.keyboard.press('Escape');
       await page.waitForSelector('.erratum-dialog', { state: 'detached' });
-      expect((await errataOnDisk(id, () => true)).length).toBe(2);
+      expect((await errataOnDisk(() => true)).length).toBe(2);
 
       // Nothing to add from a selection without text: a message, no dialog.
       await page.evaluate(() => {
@@ -174,7 +173,7 @@ describe('Errata list (E2E)', () => {
       await page.keyboard.press('Enter');
       await page.waitForSelector('.erratum-dialog', { state: 'detached' });
       expect((await rows())[1]![3]).toBe('Venus (planet)');
-      await errataOnDisk(id, (l) => l[1]?.correction === 'Venus (planet)');
+      await errataOnDisk((l) => l[1]?.correction === 'Venus (planet)');
 
       // Copy as text: one line per entry, grouped by document.
       await page.click('.errata-dialog [data-choice="copyText"]');
@@ -195,7 +194,7 @@ describe('Errata list (E2E)', () => {
       await page.waitForSelector('.errata-dialog[open]');
       await page.click(`.errata tbody tr:nth-child(1) [data-action="remove"]`);
       expect((await rows()).map((x) => x[2])).toEqual(['to the planet Venus! Even the']);
-      list = await errataOnDisk(id, (l) => l.length === 1);
+      list = await errataOnDisk((l) => l.length === 1);
       expect(list[0]!.original).toBe('Venus');
       await page.keyboard.press('Escape');
       await page.waitForSelector('.errata-dialog', { state: 'detached' });

@@ -20,7 +20,6 @@ let dir: string;
 let userData: string;
 let epub: string;
 let pdf: string;
-let projectId = '';
 
 const docPath = (href: string) => path.join(epub, ...href.split('/'));
 
@@ -120,9 +119,8 @@ describe('Settings (E2E)', () => {
   test('autosave off: nothing is written, the document is marked *, Ctrl+S saves (any layout)', async () => {
     const { app, page } = await launch();
     try {
-      const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'Settings', pdfPath: pdf, epubRoot: epub });
+      const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'Settings', pdfPath: pdf, epubRoot: epub });
       expect(r.ok).toBe(true);
-      if (r.ok) projectId = r.value.project.id;
       await page.reload();
       await page.waitForSelector('.workspace .source-editor .cm-content');
       await show(page, DOC);
@@ -187,7 +185,7 @@ describe('Settings (E2E)', () => {
       await clickMenu(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<em>']);
       await clickMenu(app, ['&Settings', '&Bold (Ctrl+B) in this project', '<strong>']);
       expect(await menuItem(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<em>'])).toMatchObject({ checked: true });
-      await readJsonEventually(path.join(userData, 'projects', `${projectId}.json`), (x) => {
+      await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => {
         const tags = (x.settings as { newTags?: { italic?: string; bold?: string } } | undefined)?.newTags;
         return tags?.italic === 'em' && tags.bold === 'strong';
       });

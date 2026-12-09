@@ -14,8 +14,9 @@ export function Welcome({
   error: string | null;
   busy: string | null;
   onNew: () => void;
-  onOpen: (id: string) => void;
-  onRemove: (id: string) => void;
+  /** A project folder. */
+  onOpen: (folder: string) => void;
+  onRemove: (folder: string) => void;
 }) {
   const i18n = useI18n();
   return (
@@ -37,16 +38,16 @@ export function Welcome({
       ) : (
         <ul className="recent">
           {recent.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="recent-open" onClick={() => onOpen(p.id)} disabled={busy !== null}>
+            <li key={p.path}>
+              <button type="button" className="recent-open" onClick={() => onOpen(p.path)} disabled={busy !== null}>
                 <span className="recent-name" data-content>{p.name}</span>
-                <span className="recent-path" data-content>{p.epubRoot}</span>
+                <span className="recent-path" data-content>{p.path}</span>
                 <span className="recent-date">{i18n.date(new Date(p.openedAt), { dateStyle: 'medium', timeStyle: 'short' })}</span>
               </button>
               <button
                 type="button"
                 className="icon"
-                onClick={() => onRemove(p.id)}
+                onClick={() => onRemove(p.path)}
                 title={i18n.t('welcome.remove')}
                 aria-label={i18n.t('welcome.removeNamed', { name: p.name })}
               >

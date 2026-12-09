@@ -178,7 +178,7 @@ export function Workspace({
     const put = (m: PageMap) => setScans((list) => list.map((s) => (s.id === id ? { ...s, pageMap: m } : s)));
     put(next);
     try {
-      put(await api.setPageMap(opened.project.id, id, next));
+      put(await api.setPageMap(opened.id, id, next));
     } catch (e) {
       logError('store page map', e);
     }
@@ -189,13 +189,13 @@ export function Workspace({
   const selectScan = (id: string) => {
     if (id === scanId || !scans.some((s) => s.id === id)) return;
     setScanId(id);
-    void api.selectPdf(opened.project.id, id).catch((e: unknown) => logError('select scan', e));
+    void api.selectPdf(opened.id, id).catch((e: unknown) => logError('select scan', e));
   };
 
   const addScan = async () => {
     const file = await api.choosePdf();
     if (!file) return;
-    const r = await api.addPdf(opened.project.id, file);
+    const r = await api.addPdf(opened.id, file);
     if (!r.ok) return notify(errorText(i18n, r.error));
     const added = r.value;
     const known = scans.some((s) => s.id === added.id);
@@ -214,7 +214,7 @@ export function Workspace({
     if (scanId === s.id) setScanId((rest[i] ?? rest[i - 1])?.id ?? null);
     scanViews.current.delete(s.id);
     try {
-      const r = await api.removePdf(opened.project.id, s.id);
+      const r = await api.removePdf(opened.id, s.id);
       if (r) setScanId(r.currentPdfId);
       notify(i18n.t('pdf.notice.scanRemoved', { name: scanName(s) }));
     } catch (e) {
@@ -285,7 +285,7 @@ export function Workspace({
   const storeErrata = async (next: Erratum[]) => {
     setErrata(next);
     try {
-      const stored = await api.setErrata(opened.project.id, next);
+      const stored = await api.setErrata(opened.id, next);
       if (stored) setErrata(stored);
     } catch (e) {
       logError('store errata', e);
@@ -615,7 +615,7 @@ export function Workspace({
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
           <PdfPane
-            projectId={opened.project.id}
+            projectId={opened.id}
             scans={scans}
             scan={scan}
             viewOf={(s) => scanViews.current.get(s.id) ?? s.view}

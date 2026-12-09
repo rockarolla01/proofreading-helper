@@ -52,7 +52,7 @@ export function App() {
       if (r) setOpenError(r.error);
       return;
     }
-    const id = r.value.project.id;
+    const id = r.value.id;
     const createState = (doc: string) => EditorState.create({ doc, extensions: editorExtensions(translatorRef.current) });
     const s = new Session(id, api, createState, DEFAULT_TIMING, (m) => void api.log('warn', m).catch(() => undefined));
     s.setAutosave(autosaveRef.current);
@@ -150,14 +150,22 @@ export function App() {
     applyOpen(null);
   };
 
-  const open = async (id: string) => {
+  const open = async (folder: string) => {
     if (!(await leave())) return;
-    setBusy(recent.find((p) => p.id === id)?.name ?? id);
+    setBusy(recent.find((p) => p.path === folder)?.name ?? folder);
     try {
-      applyOpen(await api.openProject(id));
+      applyOpen(await api.openProject(folder));
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Save project as: main has chosen the folder; the drafts are settled first, then the copy is opened. */
+  const saveAs = async (folder: string) => {
+    if (!opened || !(await leave())) return;
+    const r = await api.saveProjectAs(opened.id, folder);
+    // A failure is shown by main (and the project stays open, unless only the copy's opening failed).
+    if (r.ok) applyOpen(r);
   };
 
   // Menu commands; an effect event sees the current project without re-subscribing.
@@ -167,7 +175,10 @@ export function App() {
         setNewProject(true);
         return;
       case 'openProject':
-        void open(c.id);
+        void open(c.path);
+        return;
+      case 'saveProjectAs':
+        void saveAs(c.path);
         return;
       case 'closeProject':
         void close();
@@ -244,7 +255,7 @@ export function App() {
           />
         ) : (
           <Workspace
-            key={opened.project.id}
+            key={opened.id}
             opened={opened}
             session={session}
             href={href}
@@ -262,8 +273,8 @@ export function App() {
           error={openError ? errorText(translator, openError) : null}
           busy={busy}
           onNew={() => setNewProject(true)}
-          onOpen={(id) => void open(id)}
-          onRemove={(id) => void api.removeRecent(id).then(setRecent)}
+          onOpen={(folder) => void open(folder)}
+          onRemove={(folder) => void api.removeRecent(folder).then(setRecent)}
         />
       )}
       {newProject && <NewProjectDialog onCreate={create} onCancel={() => setNewProject(false)} />}

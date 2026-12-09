@@ -20,7 +20,8 @@ export type ErrorCode = Extract<MessageKey, `error.${string}`> extends `error.${
 export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
 
 export interface ProjectSummary {
-  id: string;
+  /** The project folder: it holds `project.json`, the backups and the recovery journal (§6.5). */
+  path: string;
   name: string;
   epubRoot: string;
   /** ISO time of the last open. */
@@ -37,6 +38,11 @@ export interface DocumentEntry {
 }
 
 export interface OpenedProject {
+  /**
+   * The project's id (random, kept in `project.json`): calls that change the project name it, so a late call after a
+   * switch is refused. A *Save as* copy gets a new one.
+   */
+  id: string;
   project: ProjectSummary;
   bookTitle?: string;
   documents: DocumentEntry[];
@@ -147,6 +153,8 @@ export interface InitialState {
 }
 
 export interface NewProjectInput {
+  /** The project folder; created if it doesn't exist. It must not hold a project already. */
+  folder: string;
   name: string;
   pdfPath: string;
   epubRoot: string;
@@ -157,10 +165,18 @@ export interface Api {
   getInitialState(): Promise<InitialState>;
   choosePdf(): Promise<string | null>;
   chooseEpubFolder(): Promise<string | null>;
+  /** The folder of a new project (a native dialog that can create one); `null`: cancelled. */
+  chooseProjectFolder(): Promise<string | null>;
   createProject(input: NewProjectInput): Promise<Result<OpenedProject>>;
-  openProject(id: string): Promise<Result<OpenedProject>>;
+  /** Open the project in this folder. */
+  openProject(folder: string): Promise<Result<OpenedProject>>;
+  /**
+   * Copy the open project to `folder` (chosen in main's *Save project as* dialog) and open it from there. Main shows
+   * a failure itself; if the copy was made but could not be opened, it sends `projectChanged` too.
+   */
+  saveProjectAs(projectId: string, folder: string): Promise<Result<OpenedProject>>;
   closeProject(): Promise<void>;
-  removeRecent(id: string): Promise<ProjectSummary[]>;
+  removeRecent(folder: string): Promise<ProjectSummary[]>;
   readDocument(href: string): Promise<Result<LoadedDocument>>;
   /** The document now shown; saved in the project so a restart comes back to it. */
   setCurrentDocument(href: string): Promise<void>;
@@ -234,7 +250,10 @@ export interface Events {
 /** Commands that change the project go through the renderer, so it can save its drafts first. */
 export type MenuCommand =
   | { type: 'newProject' }
-  | { type: 'openProject'; id: string }
+  // A project folder, from the recent list or *Open project…* (main has checked it holds a project).
+  | { type: 'openProject'; path: string }
+  // *Save project as…*: main has chosen and checked the new folder.
+  | { type: 'saveProjectAs'; path: string }
   | { type: 'closeProject' }
   | { type: 'save' }
   | { type: 'saveAll' }
@@ -267,8 +286,10 @@ export const API_METHODS = [
   'getInitialState',
   'choosePdf',
   'chooseEpubFolder',
+  'chooseProjectFolder',
   'createProject',
   'openProject',
+  'saveProjectAs',
   'closeProject',
   'removeRecent',
   'readDocument',

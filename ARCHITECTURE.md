@@ -39,7 +39,7 @@ edit takes a few milliseconds. The PDF is the only large-data concern.
 | XML parsing | **saxes** (strict, namespace-aware) for well-formedness + a small **range scanner** | saxes is the authority on validity and reports line/column. Its events don't carry the ranges of tags, attributes and references, so a scanner that may assume well-formed input builds the tree with exact source ranges (D14). |
 | Visual editor | **Custom module**, imperative DOM (no framework inside it) | No WYSIWYG library preserves markup byte-for-byte (see §3.3). |
 | UI chrome | **React** (toolbars, dialogs, bookmark list, status bar) | Familiar and simple; it never owns editor DOM. |
-| Persistence | **JSON files** in `%APPDATA%\EpubProofreader\`, written atomically | The data is tiny. SQLite would only add native-module build friction. |
+| Persistence | **JSON files**, written atomically: `app-state.json` in `%APPDATA%\EpubProofreader\`, `project.json` in each project's folder | The data is tiny. SQLite would only add native-module build friction. |
 | Logging | `electron-log` → `%APPDATA%\EpubProofreader\logs\` | |
 | Tests | **Vitest** (core + main), **fast-check** (property tests), **Playwright for Electron** (E2E smoke) | |
 | Lint | **oxlint** (`.oxlintrc.json`) | typescript-eslint needs the TypeScript JS API, which TypeScript 7 doesn't have (D18). |
@@ -323,8 +323,8 @@ shows them.
 3. Main: hash the current file on disk. If it differs from `expectedHash`, this is an **external change**. Nothing is
    written. The UI offers *Reload from disk* / *Overwrite* / *Save my version as a copy in the backups folder*.
 4. **First modification of this file in this project**: copy the original to
-   `backups\<projectId>\originals\<relative path>` (once, never overwritten).
-5. Copy the current on-disk version to `backups\<projectId>\history\<relative path>\<timestamp>.xhtml` (keep the last 10).
+   `<project folder>\backups\originals\<relative path>` (once, never overwritten).
+5. Copy the current on-disk version to `<project folder>\backups\history\<relative path>\<timestamp>.xhtml` (keep the last 10).
 6. Write `<dir>\.<name>.epw-tmp` in the **same directory** (needed for an atomic rename on the same volume), `fsync`,
    then `rename` over the target. Retry on `EPERM`/`EBUSY` (antivirus, indexer): 5 tries, backoff from 50 ms.
 7. Return the new hash. The status bar shows *Saving… / Saved / Error: …*.
@@ -338,7 +338,7 @@ Details settled in Phase 3:
 - The three choices: *Reload from disk* replaces the draft (a new editor state, so the undo history starts again).
   *Overwrite* saves again with the hash the conflict reported, so a second external change is still caught; the
   replaced version goes to the history as usual. *Save my version as a copy* writes it to
-  `backups\<projectId>\copies\<relative path>\<timestamp>.xhtml` and then reloads from disk. Until one is chosen,
+  `<project folder>\backups\copies\<relative path>\<timestamp>.xhtml` and then reloads from disk. Until one is chosen,
   autosave of that document is paused and the status bar says *Changed on disk — not saved*.
 - Main runs the operations on one file (save, copy, snapshot, discard) one after another, so a snapshot sent after a
   save is never deleted by it.
@@ -357,7 +357,7 @@ Details settled in Phase 3:
 ### 6.4. Recovery journal
 
 While a document has unsaved changes (valid or not), the renderer sends a snapshot to main every 2 s. Main writes it to
-`recovery\<projectId>\<relative path>.json` as `{content, baseHash, savedAt}`. The snapshot is deleted after a
+`<project folder>\recovery\<relative path>.json` as `{content, baseHash, savedAt}`. The snapshot is deleted after a
 successful save of that content. On startup, any remaining snapshots are offered for restore or discard, per file, with
 a diff preview against disk.
 
@@ -381,16 +381,20 @@ reports an external change instead of overwriting it.
 ### 6.5. State files
 
 `%APPDATA%\EpubProofreader\`:
-- `app-state.json`: window bounds and maximized state, splitter sizes (global, = the preferred layout), last project
-  id, recent projects, UI language (§4.1), global view settings `view: { epubScale, sourceScale, layout: 'multi' | 'single',
+- `app-state.json` (schema version 2): window bounds and maximized state, splitter sizes (global, = the preferred
+  layout), `lastProject` and `recentProjects` (project folders, most recent first, at most 10), UI language (§4.1), global view settings `view: { epubScale, sourceScale, layout: 'multi' | 'single',
   showInvisibles, blockLabels, linkToSource, linkToVisual, highlightWord, pdfStep, readingGuide, followCaret }`
   (`src/shared/view.ts`). Main owns them (the View menu
   shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`. Global settings
   `settings: { autosave }` (`src/shared/settings.ts`), shown in the Settings menu, the same way: `setSettings` /
   `settingsChanged`.
-- `projects\<id>.json`:
+
+**A project is a folder** the person chooses (D34): *New project…* asks for it (created if missing; it must not hold a
+project already, and must be outside the EPUB folder), *File → Open project…* opens one, *File → Open recent* lists
+them. The folder holds:
+- `project.json`:
   ```ts
-  { schemaVersion: 2, id, name, epubRoot,
+  { schemaVersion: 3, id, name, epubRoot,
     pdfs: {                       // the book's scans, in the order they were added (§9)
       id, path,
       view:    { pageIndex, topFraction, leftFraction, zoom: number | 'fit-width' | 'fit-page' },
@@ -402,14 +406,21 @@ reports an external change instead of overwriting it.
     bookmarks: Bookmark[],
     progress?: { [href]: number[] /* checked block indices */ } }
   ```
+  `id` is random. IPC calls that change the project name it, so a late call after a switch is refused.
+- `backups\` (§6.2) and `recovery\` (§6.4).
+
+*File → Save project as…* asks for a new folder (not one holding a project, not in the EPUB folder). The renderer
+settles its drafts as for any project switch, then main copies `backups\` and `recovery\`, writes `project.json`
+there with a new `id`, and opens the copy. The original folder is left as it was, and both stay in the recent list.
+
 - **Which settings are global and which belong to a project** (D31): a setting about how the person works
   (autosave, UI language, view settings) is global; a setting about the book's markup conventions (the elements
   Ctrl+I / Ctrl+B insert) is per project, since two books can follow different conventions. The project's settings
   come with `OpenedProject.settings`; the renderer changes them with `setProjectSettings` and gets
   `projectSettingsChanged`. A new project starts with `<i>` / `<b>`.
 - All of them are written with the same temp-and-rename routine, debounced 1 s. Each file carries a schema version so
-  later migrations are possible. Version 1 (one scan: `pdfPath`, `pdfView`, `pageMap` at the top level) is read as a
-  project with that one scan and written back as version 2.
+  later migrations are possible. (Projects kept in `%APPDATA%\EpubProofreader\projects\<id>.json` before
+  version 3 are not read; the one in use was moved to its folder by hand.)
 - Reading is forgiving: each field is checked on its own and an invalid one falls back to its default. A file that is
   not valid JSON is renamed to `*.corrupt-<time>` and kept. A file with a **newer** schema version is used read-only
   and never overwritten (a downgrade doesn't destroy newer data).
@@ -739,7 +750,7 @@ the EPUB; it is a record the proofreader can copy into an errata page.
 | D4 | Book CSS not applied in the visual editor | It can hide or rearrange text; proofreading needs semantics, not looks. |
 | D5 | Cross-block edits limited to explicit split/merge | Keeps every edit's effect predictable. |
 | D6 | JSON state files instead of SQLite | Tiny data; no native modules. |
-| D7 | Backups and recovery in `%APPDATA%`, not in the EPUB folder | Nothing extra ends up in the rebuilt EPUB. Only short-lived temp files touch the EPUB folder. |
+| D7 | Backups and recovery in the project folder (`%APPDATA%` until D34), never in the EPUB folder | Nothing extra ends up in the rebuilt EPUB. Only short-lived temp files touch the EPUB folder. |
 | D8 | Page-anchor-based PDF jump instead of alignment | Uses existing markup; no OCR or text matching; in scope. |
 | D9 | Bookmarks don't store zoom, scale or layout mode | Those are global view settings; a bookmark is a pair of positions. |
 | D10 | PDF loaded through an IPC `PDFDataRangeTransport`, not a custom protocol | pdf.js range-loads only `http(s):` URLs (Phase 0). |
@@ -765,4 +776,5 @@ the EPUB; it is a record the proofreader can copy into an errata page.
 | D30 | Autosave can be switched off; then documents with unsaved changes are marked `*` and closing offers *Save* | Some people want to decide when the EPUB is written. The recovery journal still runs, so switching autosave off costs no crash safety (Settings). |
 | D31 | Global settings for how the person works, project settings for the book's markup conventions | Autosave and the language are personal; `<i>` vs `<em>` depends on the book, and a person may proofread books with different conventions (Settings). |
 | D32 | The errata list is project data, never EPUB content; it is copied as plain text only | Writing an errata page is an edit the proofreader makes deliberately (the visual and source editors), structured as they choose; the app generates no errata markup, and the EPUB keeps one write path (§6.2) (Errata list). |
+| D34 | A project is a folder the person chooses, holding `project.json`, its backups and its recovery drafts; it must be outside the EPUB folder | The person knows where the work is, can keep it next to the book, back it up, or move it with *Save project as*; nothing about the project is hidden in the app data folder (Project folders). |
 | D33 | A project holds a list of scans, one shown at a time, each with its own page map and view; the errata page stays a printed page | Books get scanned more than once (editions, plates apart), and sheets are numbered differently in each scan, so one shared page map could not place both. The printed page of an erratum belongs to the book, not to a scan (Several scans). |

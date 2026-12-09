@@ -1,5 +1,19 @@
 # Changelog
 
+## Project folders (2026-12-09)
+
+- **A project is a folder you choose.** *New project…* asks for a project folder, which is created if needed; it
+  holds `project.json` and the project's `backups\` and `recovery\` folders. It must be outside the EPUB folder,
+  and must not hold a project already. Nothing about a project is kept in `%APPDATA%` any more. Only the app state
+  (window, layout, view settings, language, recent projects) and logs stay there.
+- **File → Open project…** (Ctrl+O) opens a project folder. *Open recent* and the start page list projects by folder.
+- **File → Save project as…** copies the open project (with its backups and recovery drafts) to a new folder and
+  goes on working there. The old folder is left as it was.
+- Project files move to schema version 3 and `app-state.json` to version 2. Projects in the old place
+  (`%APPDATA%\EpubProofreader\projects\`) are no longer read. The project in use was moved to its folder once, by hand.
+- **Tests**: 334 unit tests (folders, *Save as*, refused folders), 40 E2E tests (1 new: *Save as*, restart into the
+  copy).
+
 ## Several scans (2026-12-03)
 
 - **A project can have several scans** of the book. The list at the left of the PDF toolbar chooses the one shown;

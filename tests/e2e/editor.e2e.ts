@@ -115,9 +115,9 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
   test('an edit in the source is autosaved; the PDF and other files are untouched', async () => {
     const { app, page } = await launch();
     try {
-      const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'Edit', pdfPath: pdf, epubRoot: epub });
+      const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'Edit', pdfPath: pdf, epubRoot: epub });
       expect(r.ok).toBe(true);
-      if (r.ok) projectId = r.value.project.id;
+      if (r.ok) projectId = r.value.id;
       await page.reload();
       await page.waitForSelector('.workspace .source-editor .cm-content');
       await show(page, DOC);
@@ -134,9 +134,9 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
       const after = await hashes(epub);
       for (const [f, h] of before) if (f !== path.join(...DOC.split('/'))) expect(after.get(f), f).toBe(h);
       expect(await sha(pdf)).toBe(pdfHash);
-      // Backups and the journal live in the app data folder, never in the EPUB (D7).
+      // Backups and the journal live in the project folder, never in the EPUB (D7).
       expect([...after.keys()].filter((f) => !before.has(f))).toEqual([]);
-      const originals = path.join(userData, 'backups', projectId, 'originals', ...DOC.split('/'));
+      const originals = path.join(dir, 'project', 'backups', 'originals', ...DOC.split('/'));
       expect(await readFile(originals, 'utf8')).toBe(original);
 
       // Ctrl+S from the menu saves at once.
@@ -186,7 +186,7 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
       // The visual pane keeps the last valid projection.
       expect(await page.$$eval('.visual .block', (b) => b.length)).toBeGreaterThan(0);
       // Wait for a recovery snapshot (every 2 s), then kill the process: no close handling at all.
-      const snapshot = path.join(userData, 'recovery', projectId, ...DOC.split('/')) + '.json';
+      const snapshot = path.join(dir, 'project', 'recovery', ...DOC.split('/')) + '.json';
       for (let i = 0; i < 50; i++) {
         const s = await readFile(snapshot, 'utf8').catch(() => '');
         if (s.includes('unclosed')) break;
@@ -218,7 +218,7 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
       await page.waitForFunction(() => document.querySelector('.save-state')?.classList.contains('saved'), undefined, { timeout: 10_000 });
       expect(await readFile(docPath(DOC), 'utf8')).toContain('<body><p>unclosed</p>');
       await page.waitForTimeout(2500);
-      expect(await readdir(path.join(userData, 'recovery', projectId), { recursive: true }).then((f) => f.filter((x) => String(x).endsWith('.json')))).toEqual([]);
+      expect(await readdir(path.join(dir, 'project', 'recovery'), { recursive: true }).then((f) => f.filter((x) => String(x).endsWith('.json')))).toEqual([]);
     } finally {
       await second.app.close();
     }
@@ -238,7 +238,7 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
       await page.click('.conflict-dialog [data-choice="copy"]');
       await page.waitForSelector('.conflict-dialog', { state: 'detached' });
       expect(await editorText(page)).toBe(external);
-      const copies = path.join(userData, 'backups', projectId, 'copies', ...DOC.split('/'));
+      const copies = path.join(dir, 'project', 'backups', 'copies', ...DOC.split('/'));
       const [copy] = await readdir(copies);
       expect(await readFile(path.join(copies, copy!), 'utf8')).toContain('<!--mine-->');
       expect(await page.$eval('.status-notice', (n) => n.textContent)).toContain(copies);
@@ -280,7 +280,7 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
       await exited;
       closed = true;
       expect(await readFile(docPath(DOC), 'utf8')).toBe(disk);
-      const snapshot = JSON.parse(await readFile(path.join(userData, 'recovery', projectId, ...DOC.split('/')) + '.json', 'utf8')) as { content: string };
+      const snapshot = JSON.parse(await readFile(path.join(dir, 'project', 'recovery', ...DOC.split('/')) + '.json', 'utf8')) as { content: string };
       expect(snapshot.content).toContain('<p>broken');
     } finally {
       if (!closed) await app.close();
@@ -293,7 +293,7 @@ describe('Phase 3 source editor and save pipeline (E2E)', () => {
       await again.page.click('.recovery-dialog [data-action="discard"]');
       await again.page.waitForSelector('.workspace');
       await again.page.waitForTimeout(300);
-      expect((await readdir(path.join(userData, 'recovery', projectId), { recursive: true })).filter((x) => String(x).endsWith('.json'))).toEqual([]);
+      expect((await readdir(path.join(dir, 'project', 'recovery'), { recursive: true })).filter((x) => String(x).endsWith('.json'))).toEqual([]);
     } finally {
       await again.app.close();
     }

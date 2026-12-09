@@ -43,6 +43,10 @@ async function stat(p: string) {
 export async function validateNewProject(input: NewProjectInput): Promise<Result<NewProjectInput>> {
   const name = input.name.trim();
   if (!name) return fail('project/name-required');
+  if (!input.folder.trim()) return fail('project/folder-required');
+  const folder = path.resolve(input.folder);
+  const existing = await stat(folder);
+  if (existing && !existing.isDirectory()) return fail('project/folder-required');
   const pdf = await validatePdf(input.pdfPath);
   if (!pdf.ok) return pdf;
   const pdfPath = pdf.value;
@@ -50,7 +54,17 @@ export async function validateNewProject(input: NewProjectInput): Promise<Result
   const root = await stat(epubRoot);
   if (!input.epubRoot || !root?.isDirectory()) return fail('project/epub-missing', { path: epubRoot });
   if (!(await stat(path.join(epubRoot, 'META-INF', 'container.xml')))?.isFile()) return fail('project/not-epub', { path: epubRoot });
-  return { ok: true, value: { name, pdfPath, epubRoot } };
+  if (isInside(epubRoot, folder)) return fail('project/folder-in-epub', { path: folder });
+  return { ok: true, value: { folder, name, pdfPath, epubRoot } };
+}
+
+/**
+ * `inner` is `outer` or a folder under it. The project folder must not be in the EPUB folder: its backups would end
+ * up in the rebuilt book (D7).
+ */
+export function isInside(outer: string, inner: string): boolean {
+  const rel = path.relative(path.resolve(outer), path.resolve(inner));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 /** Check a scan's file: it exists and is a PDF. Returns its absolute path. */

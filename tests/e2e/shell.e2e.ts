@@ -81,9 +81,9 @@ describe('Phase 2 shell (E2E)', () => {
     const { app, page } = await launch();
     try {
       await page.waitForSelector('.welcome');
-      const r = await page.evaluate((input) => window.epw.createProject(input), { name: 'Mini', pdfPath: pdf, epubRoot: epub });
+      const r = await page.evaluate((input) => window.epw.createProject(input), { folder: path.join(dir, 'project'), name: 'Mini', pdfPath: pdf, epubRoot: epub });
       expect(r.ok).toBe(true);
-      if (r.ok) projectId = r.value.project.id;
+      if (r.ok) projectId = r.value.id;
       await page.reload();
       await page.waitForSelector('.workspace .visual .block');
 
@@ -130,8 +130,8 @@ describe('Phase 2 shell (E2E)', () => {
   });
 
   test('restart → the same project, document and layout come back', async () => {
-    const state = JSON.parse(await readFile(path.join(userData, 'app-state.json'), 'utf8')) as { paneSizes: number[]; lastProjectId: string };
-    expect(state.lastProjectId).toBe(projectId);
+    const state = JSON.parse(await readFile(path.join(userData, 'app-state.json'), 'utf8')) as { paneSizes: number[]; lastProject: string };
+    expect(state.lastProject).toBe(path.join(dir, 'project'));
     expect(state.paneSizes[0]).toBeCloseTo(0.55, 5);
 
     const { app, page } = await launch();
@@ -179,5 +179,29 @@ describe('Phase 2 shell (E2E)', () => {
       await page.evaluate(() => window.epw.setLanguage('system')).catch(() => undefined);
       await app.close();
     }
+  });
+
+  test('save project as: the copy opens in its new folder, the original stays; restart → the copy', async () => {
+    const original = path.join(dir, 'project');
+    const copy = path.join(dir, 'copy');
+    const { app, page } = await launch();
+    try {
+      await page.waitForSelector('.workspace');
+      const file = await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items[0]!.submenu!.items.map((i) => [i.label, i.enabled]));
+      expect(file).toContainEqual(['Save project &as…', true]);
+      expect(file).toContainEqual(['&Open project…', true]);
+      // What the menu sends once main has chosen and checked the folder.
+      await app.evaluate(({ BrowserWindow }, folder) => BrowserWindow.getAllWindows()[0]!.webContents.send('epw:command', { type: 'saveProjectAs', path: folder }), copy);
+      await expect.poll(() => readFile(path.join(copy, 'project.json'), 'utf8').then((t) => (JSON.parse(t) as { name: string }).name, () => null)).toBe('Mini');
+      await page.waitForSelector('.workspace .visual .block');
+      const ids = await Promise.all([original, copy].map(async (f) => (JSON.parse(await readFile(path.join(f, 'project.json'), 'utf8')) as { id: string }).id));
+      expect(ids[0]).toBe(projectId);
+      expect(ids[1]).not.toBe(projectId);
+    } finally {
+      await app.close();
+    }
+    const state = JSON.parse(await readFile(path.join(userData, 'app-state.json'), 'utf8')) as { lastProject: string; recentProjects: string[] };
+    expect(state.lastProject).toBe(copy);
+    expect(state.recentProjects).toEqual([copy, original]);
   });
 });

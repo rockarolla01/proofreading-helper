@@ -7,7 +7,7 @@ import { writeFileAtomic, writeJsonAtomic, type AtomicOptions } from './atomic.j
 import { decodeUtf8, fail, resolveInside, sha256 } from './book.js';
 import type { Logger } from './store.js';
 
-/** Versions of each file kept in `backups\<id>\history` (§6.2 step 5). */
+/** Versions of each file kept in `backups\history` of the project folder (§6.2 step 5). */
 export const HISTORY_LIMIT = 10;
 /** The temp file of an atomic save: `.<name>.epw-tmp` next to the target (§6.2 step 6). */
 export const TEMP_SUFFIX = '.epw-tmp';
@@ -39,12 +39,11 @@ async function readIfExists(file: string): Promise<Buffer | null> {
 const errText = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e instanceof Error ? e.message : String(e));
 
 export interface EpubFilesOptions {
-  projectId: string;
   /** The EPUB folder. */
   root: string;
   pkg: EpubPackage;
-  /** `%APPDATA%\EpubProofreader`: backups and the recovery journal live here, never in the EPUB (D7). */
-  dataDir: string;
+  /** The project folder: backups and the recovery journal live here, never in the EPUB (D7). */
+  projectDir: string;
   log: Logger;
   /** For tests: retry timing and a rename that can fail. */
   atomic?: Pick<AtomicOptions, 'tries' | 'initialDelayMs' | 'rename'>;
@@ -97,11 +96,11 @@ export class EpubFiles {
   }
 
   private get backupDir(): string {
-    return path.join(this.o.dataDir, 'backups', this.o.projectId);
+    return path.join(this.o.projectDir, 'backups');
   }
 
   private get recoveryDir(): string {
-    return path.join(this.o.dataDir, 'recovery', this.o.projectId);
+    return path.join(this.o.projectDir, 'recovery');
   }
 
   private underDir(dir: string, href: string, suffix = ''): string {
