@@ -15,3 +15,7 @@ Nice-to-have features for later. Nothing here is planned or promised; move an it
 - Toggle for display of <br>
 - Project info button: files location.
 - Save projects in designated folder, not in unknown user folder.
+- **FB2 proofreading**: support FB2 books as well as EPUB.
+- **Project from an existing EPUB**: create a project from an `.epub` file; the app extracts its source files into
+  the project folder and stores the EPUB's file order in the project. Such a project can be re-assembled: the
+  edited extracted sources are packed into a new EPUB.
