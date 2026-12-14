@@ -11,13 +11,13 @@ import {
   wordSourceRanges,
   type Erratum,
   type ErratumText,
-  type NewTags,
   type PageAnchor,
   type PageMap,
 } from '../../core/index.js';
 import { ErrataDialog } from '../errata/ErrataDialog.js';
 import { ErratumDialog, type ErratumFields } from '../errata/ErratumDialog.js';
 import type { PdfAction, PdfView } from '../../shared/pdf.js';
+import type { OcrCheck, ProjectSettings } from '../../shared/settings.js';
 import { scalePatch, WHEEL_STEP_PX, type ScaleKey, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
 import { isSpread } from '../pdf/layout.js';
@@ -51,13 +51,13 @@ export function Workspace({
   onPaneSizes,
   view,
   autosave,
-  tags,
+  projectSettings,
 }: {
   view: ViewSettings;
   /** Autosave on (global setting); off: documents with changes are marked `*` until saved. */
   autosave: boolean;
-  /** The elements Ctrl+I / Ctrl+B insert (project setting). */
-  tags: NewTags;
+  /** The open project's settings: the elements Ctrl+I / Ctrl+B insert, the misprint highlight. */
+  projectSettings: ProjectSettings;
   opened: OpenedProject;
   session: Session;
   href: string;
@@ -66,6 +66,7 @@ export function Workspace({
   onPaneSizes: (s: PaneSizes) => void;
 }) {
   const i18n = useI18n();
+  const tags = projectSettings.newTags;
   useSyncExternalStore(session.subscribe, () => session.version);
   const [load, setLoad] = useState<Load | null>(null);
   /** A message about this document (a copy was saved, a reload failed). */
@@ -619,6 +620,7 @@ export function Workspace({
 
   return (
     <div className="workspace">
+      <OcrCheckStyle settings={projectSettings.ocrCheck} />
       <DocumentBar documents={docs} index={index} unsaved={unsaved} onNavigate={onNavigate} />
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
@@ -682,7 +684,7 @@ export function Workspace({
           opened={opened}
           scans={scans}
           currentScanId={scanId}
-          tags={tags}
+          settings={projectSettings}
           onAddScan={() => void addScan().catch((e: unknown) => logError('add scan', e))}
           onRemoveScan={(s) => void removeScan(s, false)}
           onSelectScan={selectScan}
@@ -724,6 +726,24 @@ export function Workspace({
       )}
     </div>
   );
+}
+
+/**
+ * The misprint highlight (a project setting): elements of the text pane whose source has the chosen class get the
+ * chosen background. A style rule, so turning it on or off re-renders nothing.
+ */
+function OcrCheckStyle({ settings }: { settings: OcrCheck }) {
+  const { enabled, className, color } = settings;
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const style = document.createElement('style');
+    style.dataset.ocrCheck = '';
+    // The colour is #rrggbb (sanitized in main); the class name is escaped.
+    style.textContent = `.visual [data-classes~="${CSS.escape(className)}"] { background-color: ${color}; border-radius: 2px; }`;
+    document.head.append(style);
+    return () => style.remove();
+  }, [enabled, className, color]);
+  return null;
 }
 
 const documentName = (docs: DocumentEntry[], href: string) => {

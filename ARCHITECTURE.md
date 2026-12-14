@@ -401,7 +401,10 @@ them. The folder holds:
       pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
     }[],
     currentPdfId: string | null,  // the scan shown
-    settings: { newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' } },   // Settings menu, "in this project", and Settings → Project settings…
+    settings: {                                                         // Settings → Project settings…, Markup tab
+      newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' },
+      ocrCheck: { enabled: boolean, className: string, color: '#rrggbb' },  // misprint highlight; on, 'ocrCheck', '#ffc8d2'
+    },
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],
     progress?: { [href]: number[] /* checked block indices */ } }

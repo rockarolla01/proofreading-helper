@@ -2,7 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 import type { Translator } from '../shared/i18n/index.js';
 import type { LanguageState, MenuCommand, ProjectSummary } from '../shared/ipc.js';
 import type { PdfAction } from '../shared/pdf.js';
-import { BOLD_TAGS, ITALIC_TAGS, type AppSettings, type ProjectSettings, type ProjectSettingsPatch } from '../shared/settings.js';
+import type { AppSettings } from '../shared/settings.js';
 import type { ViewSettings, ViewToggle } from '../shared/view.js';
 
 export interface MenuHandlers {
@@ -25,7 +25,6 @@ export interface MenuHandlers {
   scale(step: 1 | -1 | 0): void;
   setLanguage(setting: string): void;
   setSettings(patch: Partial<AppSettings>): void;
-  setProjectSettings(patch: ProjectSettingsPatch): void;
   openLogs(): void;
   about(): void;
   quit(): void;
@@ -39,8 +38,6 @@ export interface MenuModel {
   language: LanguageState;
   view: ViewSettings;
   settings: AppSettings;
-  /** The open project's settings; `null` without a project. */
-  projectSettings: ProjectSettings | null;
   /** The open project's scans (file names) and the one shown. */
   scans: { id: string; name: string }[];
   currentScanId: string | null;
@@ -148,22 +145,11 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     check('highlightWord', t.t('menu.view.highlightWord')),
   ];
 
-  // Project settings: radio items, disabled without a project. Element names are shown as markup, untranslated.
-  const tags = m.projectSettings?.newTags;
-  const tagItems = <K extends 'italic' | 'bold'>(mark: K, names: readonly string[]): MenuItemConstructorOptions[] =>
-    names.map((name) => ({
-      label: t.t('menu.settings.tag', { tag: name }),
-      type: 'radio',
-      enabled: tags !== undefined,
-      checked: tags?.[mark] === name,
-      click: () => h.setProjectSettings({ newTags: { [mark]: name } }),
-    }));
   const settings: MenuItemConstructorOptions[] = [
     { label: t.t('menu.settings.autosave'), type: 'checkbox', checked: m.settings.autosave, click: () => h.setSettings({ autosave: !m.settings.autosave }) },
     { type: 'separator' },
+    // The project's own settings are in a dialog.
     { label: t.t('menu.settings.project'), enabled: p, click: () => h.command({ type: 'projectSettings' }) },
-    { label: t.t('menu.settings.italicTag'), enabled: p, submenu: tagItems('italic', ITALIC_TAGS) },
-    { label: t.t('menu.settings.boldTag'), enabled: p, submenu: tagItems('bold', BOLD_TAGS) },
     { type: 'separator' },
     { label: t.t('menu.settings.language'), submenu: languages },
   ];

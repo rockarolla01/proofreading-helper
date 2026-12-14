@@ -242,7 +242,6 @@ async function rebuildMenu(): Promise<void> {
       language: languageState(),
       view: store.state.view,
       settings: store.state.settings,
-      projectSettings: projects.project?.settings ?? null,
       scans: projects.project?.pdfs.map((s) => ({ id: s.id, name: path.basename(s.path) })) ?? [],
       currentScanId: projects.project?.currentPdfId ?? null,
     },
@@ -264,7 +263,6 @@ async function rebuildMenu(): Promise<void> {
       scale: (step) => send('command', { type: 'scale', step }),
       setLanguage: (s) => void setLanguage(s),
       setSettings: (patch) => void setSettings(patch),
-      setProjectSettings: (patch) => void setProjectSettings(patch),
       openLogs: () => void shell.openPath(log.dir),
       about: () => void showAbout(),
       quit: () => app.quit(),
@@ -307,7 +305,6 @@ async function setSettings(patch: unknown): Promise<AppSettings> {
 async function setProjectSettings(patch: unknown): Promise<ProjectSettings | null> {
   const settings = projects.setSettings(patch);
   if (!settings) return null;
-  await rebuildMenu();
   send('projectSettingsChanged', settings);
   return settings;
 }
