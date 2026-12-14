@@ -1,5 +1,5 @@
 import { undo, redo } from '@codemirror/commands';
-import { Transaction, type TransactionSpec } from '@codemirror/state';
+import { EditorSelection, Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { OpenDocument } from '../../core/document.js';
@@ -9,6 +9,15 @@ import { contentOf, type Session, type SessionDoc } from '../session/session.js'
 import { useI18n } from '../shell/i18n.js';
 import { setCurrentBlock } from '../source/editor.js';
 import { VisualEditor, type EditKind, type VisualHost, type VisualStatus } from './editor.js';
+
+/**
+ * The word around a source offset, so linking scrolls the whole word into view: the source lines don't
+ * wrap, and scrolling to the bare caret leaves a word at either end of a long line half behind the edge.
+ */
+function wordRange(state: EditorState, pos: number) {
+  const word = state.wordAt(pos);
+  return word ? EditorSelection.range(word.from, word.to) : pos;
+}
 
 /** CodeMirror user events: typing and deleting group into one undo step like in any editor; the rest don't. */
 const USER_EVENT: Record<EditKind, string> = {
@@ -89,7 +98,9 @@ export function VisualView({
         };
         if (v.linkToSource) {
           spec.selection = { anchor: sourceOffset };
-          spec.effects = [setCurrentBlock.of(block.range), EditorView.scrollIntoView(sourceOffset, { y: 'center' })];
+          const state = s.get(d.href)?.state;
+          const target = state ? wordRange(state, sourceOffset) : sourceOffset;
+          spec.effects = [setCurrentBlock.of(block.range), EditorView.scrollIntoView(target, { y: 'center', xMargin: 24 })];
         }
         s.dispatch(d.href, spec);
         latest.current.onCaret(sourceOffset);
