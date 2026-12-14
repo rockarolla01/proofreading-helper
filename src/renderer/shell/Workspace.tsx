@@ -36,6 +36,7 @@ import { api, GLYPH, logError } from './api.js';
 import { ConflictDialog } from './ConflictDialog.js';
 import { errorText, useI18n } from './i18n.js';
 import { PaneLayout } from './PaneLayout.js';
+import { ProjectSettingsDialog } from './ProjectSettingsDialog.js';
 
 type Load = { href: string; error?: AppError };
 
@@ -82,6 +83,8 @@ export function Workspace({
   const [removing, setRemoving] = useState<PdfSource | null>(null);
   const pageMap = scan?.pageMap ?? NO_PAGE_MAP;
   const [pageMapOpen, setPageMapOpen] = useState(false);
+  /** Settings → Project settings… is open. */
+  const [settingsOpen, setSettingsOpen] = useState(false);
   /** The text caret as a source offset, from whichever pane moved it last (for Ctrl+J, Calibrate, follow). */
   const caret = useRef<{ href: string; offset: number } | null>(null);
   /** Follow mode: the page anchor the caret was on last. */
@@ -204,9 +207,10 @@ export function Workspace({
     notify(i18n.t(known ? 'pdf.notice.scanAlready' : 'pdf.notice.scanAdded', { name: scanName(added) }));
   };
 
-  const removeScan = async (s: PdfSource) => {
+  /** `restore`: give the focus back to where it was (not when the project settings dialog stays open). */
+  const removeScan = async (s: PdfSource, restore = true) => {
     setRemoving(null);
-    restoreFocus();
+    if (restore) restoreFocus();
     // The viewer closes first (the next scan, else the previous one, is shown), then main closes the file.
     const i = scans.findIndex((x) => x.id === s.id);
     const rest = scans.filter((x) => x.id !== s.id);
@@ -488,6 +492,10 @@ export function Workspace({
           editor.current?.command(c.type);
         } else if (c.type === 'pdf') pdfActionRef.current(c.action);
         else if (c.type === 'selectScan') selectScanRef.current(c.id);
+        else if (c.type === 'projectSettings' && !document.querySelector('dialog[open]')) {
+          rememberFocus();
+          setSettingsOpen(true);
+        }
       }),
     [],
   );
@@ -665,6 +673,22 @@ export function Workspace({
           onRemove={() => void removeScan(removing)}
           onCancel={() => {
             setRemoving(null);
+            restoreFocus();
+          }}
+        />
+      )}
+      {settingsOpen && (
+        <ProjectSettingsDialog
+          opened={opened}
+          scans={scans}
+          currentScanId={scanId}
+          tags={tags}
+          onAddScan={() => void addScan().catch((e: unknown) => logError('add scan', e))}
+          onRemoveScan={(s) => void removeScan(s, false)}
+          onSelectScan={selectScan}
+          onSettings={(patch) => void api.setProjectSettings(patch).catch((e: unknown) => logError('project settings', e))}
+          onClose={() => {
+            setSettingsOpen(false);
             restoreFocus();
           }}
         />

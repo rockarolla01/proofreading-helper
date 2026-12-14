@@ -161,6 +161,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
   const settings: MenuItemConstructorOptions[] = [
     { label: t.t('menu.settings.autosave'), type: 'checkbox', checked: m.settings.autosave, click: () => h.setSettings({ autosave: !m.settings.autosave }) },
     { type: 'separator' },
+    { label: t.t('menu.settings.project'), enabled: p, click: () => h.command({ type: 'projectSettings' }) },
     { label: t.t('menu.settings.italicTag'), enabled: p, submenu: tagItems('italic', ITALIC_TAGS) },
     { label: t.t('menu.settings.boldTag'), enabled: p, submenu: tagItems('bold', BOLD_TAGS) },
     { type: 'separator' },

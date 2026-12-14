@@ -44,6 +44,8 @@ export interface OpenedProject {
    */
   id: string;
   project: ProjectSummary;
+  /** Absolute path of the project file (`project.json` in the project folder). */
+  projectFile: string;
   bookTitle?: string;
   documents: DocumentEntry[];
   /** The document to show: the last one viewed, else the first in the spine. */
@@ -270,6 +272,8 @@ export type MenuCommand =
   // The errata list (§8.1).
   | { type: 'addErratum' }
   | { type: 'errataList' }
+  // Settings → Project settings…: the dialog with the project's files and settings.
+  | { type: 'projectSettings' }
   // View → Larger / Smaller / Actual text size: the renderer applies it to the pane with the focus.
   | { type: 'scale'; step: 1 | -1 | 0 }
   // PDF commands (§9); their keys are handled in the renderer too.

@@ -401,7 +401,7 @@ them. The folder holds:
       pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
     }[],
     currentPdfId: string | null,  // the scan shown
-    settings: { newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' } },   // Settings menu, "in this project"
+    settings: { newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' } },   // Settings menu, "in this project", and Settings → Project settings…
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],
     progress?: { [href]: number[] /* checked block indices */ } }

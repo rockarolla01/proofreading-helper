@@ -1,5 +1,14 @@
 # Changelog
 
+## Project settings dialog (2026-12-14)
+
+- **Settings → Project settings…** opens a dialog with the open project's files and settings: its name, the project
+  file (`project.json`), the working folder (the extracted EPUB), and the scans with their full paths. A scan can be
+  shown, removed (after asking) or added from there. The elements Ctrl+I / Ctrl+B insert are chosen in it too;
+  changes apply at once and stay in step with the Settings menu.
+- `OpenedProject` carries `projectFile`, the absolute path of `project.json`.
+- **Tests**: 1 new E2E test (the dialog: paths, scans, markup settings, removing a scan).
+
 ## Project folders (2026-12-09)
 
 - **A project is a folder you choose.** *New project…* asks for a project folder, which is created if needed; it

@@ -9,7 +9,7 @@ import { patchProjectSettings, type ProjectSettings } from '../shared/settings.j
 import { fail, isInside, openBook, readDocument, validateNewProject, validatePdf, type Book } from './book.js';
 import { EpubFiles, type EpubFilesOptions } from './epub-fs.js';
 import { INITIAL_RANGE, PdfFile } from './pdf-file.js';
-import { newPdfSource, samePath, StoreError, summary, type Logger, type ProjectFile, type StateStore } from './store.js';
+import { newPdfSource, projectFilePath, samePath, StoreError, summary, type Logger, type ProjectFile, type StateStore } from './store.js';
 
 /** What a project folder holds besides `project.json`; *Save as* copies them along. */
 const PROJECT_SUBFOLDERS = ['backups', 'recovery'];
@@ -311,6 +311,7 @@ export class ProjectService {
     const opened: OpenedProject = {
       id: file.id,
       project: summary(dir, file),
+      projectFile: projectFilePath(dir),
       documents: book.documents,
       currentHref,
       pdfs: structuredClone(file.pdfs),

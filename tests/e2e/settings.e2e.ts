@@ -217,6 +217,51 @@ describe('Settings (E2E)', () => {
     }
   });
 
+  test('Settings → Project settings… shows the project file, the EPUB folder and the scans, and changes the project settings', async () => {
+    const { app, page } = await launch();
+    try {
+      await page.waitForSelector('.workspace .source-editor .cm-content');
+      await clickMenu(app, ['&Settings', '&Project settings…']);
+      await page.waitForSelector('.project-settings-dialog[open]');
+      const text = (sel: string) => page.textContent(`.project-settings-dialog ${sel}`);
+      expect(await text('.project-settings-name')).toBe('Settings');
+      expect(await text('[data-path="file"]')).toBe(path.join(dir, 'project', 'project.json'));
+      expect(await text('[data-path="epub"]')).toBe(epub);
+      expect(await page.$$eval('.scan-list li', (li) => li.map((l) => l.querySelector('.scan-path')!.textContent))).toEqual([pdf]);
+      expect(await text('.scan-list li .scan-shown')).toBe('Shown');
+      // Another menu command does not open a second dialog.
+      await clickMenu(app, ['&Settings', '&Project settings…']);
+      expect(await page.$$eval('dialog[open]', (d) => d.length)).toBe(1);
+
+      // The markup selects show the stored settings and change them as the menu does.
+      expect(await page.inputValue('select[data-tag="italic"]')).toBe('i');
+      expect(await page.inputValue('select[data-tag="bold"]')).toBe('strong');
+      await page.selectOption('select[data-tag="italic"]', 'em');
+      await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => (x.settings as { newTags?: { italic?: string } } | undefined)?.newTags?.italic === 'em');
+      await expect.poll(() => menuItem(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<em>'])).toMatchObject({ checked: true });
+      // A change from the menu shows in the open dialog.
+      await clickMenu(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<i>']);
+      await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[data-tag="italic"]')!.value === 'i');
+
+      // Removing a scan asks first; Cancel keeps it.
+      await page.click('.scan-list [data-action="removeScan"]');
+      await page.waitForSelector('.remove-scan-dialog[open]');
+      await page.click('.remove-scan-dialog button.primary');
+      expect(await page.$$('.scan-list li')).toHaveLength(1);
+      expect(await page.$('.project-settings-dialog[open]')).not.toBeNull();
+      await page.click('.scan-list [data-action="removeScan"]');
+      await page.click('.remove-scan-dialog [data-action="confirmRemove"]');
+      await page.waitForFunction(() => !document.querySelector('.scan-list'));
+      await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => Array.isArray(x.pdfs) && x.pdfs.length === 0);
+      expect(await page.$('.project-settings-dialog[open]')).not.toBeNull();
+
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.project-settings-dialog', { state: 'detached' });
+    } finally {
+      await app.close();
+    }
+  });
+
   test('closing with unsaved changes (autosave off) offers Save, which writes them', async () => {
     const { app, page } = await launch();
     let closed = false;

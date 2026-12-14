@@ -788,3 +788,71 @@ button.icon {
   align-self: center;
   color: var(--muted);
 }
+
+/* ---------- project settings */
+.project-settings {
+  display: grid;
+  gap: 6px;
+}
+.project-settings h3 {
+  margin-block: 14px 0;
+  font-size: 14px;
+}
+.project-settings-name {
+  margin: 0;
+}
+.project-settings .file-row .path {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.scan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  max-block-size: 30vh;
+  overflow: auto;
+}
+.scan-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-block: 6px;
+  padding-inline: 8px;
+}
+.scan-list li + li {
+  border-block-start: 1px solid var(--line);
+}
+.scan-file {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+}
+.scan-name {
+  font-weight: 600;
+}
+.scan-list .scan-path {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.scan-shown {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tag-grid {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 6px 12px;
+  align-items: center;
+}
+.tag-grid label {
+  margin-block-start: 0;
+  font-weight: 400;
+}
+.tag-grid select {
+  padding: 3px 6px;
+}
