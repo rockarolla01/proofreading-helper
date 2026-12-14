@@ -11,13 +11,13 @@ import {
   wordSourceRanges,
   type Erratum,
   type ErratumText,
-  type NewTags,
   type PageAnchor,
   type PageMap,
 } from '../../core/index.js';
 import { ErrataDialog } from '../errata/ErrataDialog.js';
 import { ErratumDialog, type ErratumFields } from '../errata/ErratumDialog.js';
 import type { PdfAction, PdfView } from '../../shared/pdf.js';
+import type { OcrCheck, ProjectSettings } from '../../shared/settings.js';
 import { scalePatch, WHEEL_STEP_PX, type ScaleKey, type ViewSettings } from '../../shared/view.js';
 import { pageAnchorAt } from '../pdf/anchors.js';
 import { isSpread } from '../pdf/layout.js';
@@ -36,6 +36,7 @@ import { api, GLYPH, logError } from './api.js';
 import { ConflictDialog } from './ConflictDialog.js';
 import { errorText, useI18n } from './i18n.js';
 import { PaneLayout } from './PaneLayout.js';
+import { ProjectSettingsDialog } from './ProjectSettingsDialog.js';
 
 type Load = { href: string; error?: AppError };
 
@@ -50,13 +51,13 @@ export function Workspace({
   onPaneSizes,
   view,
   autosave,
-  tags,
+  projectSettings,
 }: {
   view: ViewSettings;
   /** Autosave on (global setting); off: documents with changes are marked `*` until saved. */
   autosave: boolean;
-  /** The elements Ctrl+I / Ctrl+B insert (project setting). */
-  tags: NewTags;
+  /** The open project's settings: the elements Ctrl+I / Ctrl+B insert, the misprint highlight. */
+  projectSettings: ProjectSettings;
   opened: OpenedProject;
   session: Session;
   href: string;
@@ -65,6 +66,7 @@ export function Workspace({
   onPaneSizes: (s: PaneSizes) => void;
 }) {
   const i18n = useI18n();
+  const tags = projectSettings.newTags;
   useSyncExternalStore(session.subscribe, () => session.version);
   const [load, setLoad] = useState<Load | null>(null);
   /** A message about this document (a copy was saved, a reload failed). */
@@ -82,6 +84,8 @@ export function Workspace({
   const [removing, setRemoving] = useState<PdfSource | null>(null);
   const pageMap = scan?.pageMap ?? NO_PAGE_MAP;
   const [pageMapOpen, setPageMapOpen] = useState(false);
+  /** Settings → Project settings… is open. */
+  const [settingsOpen, setSettingsOpen] = useState(false);
   /** The text caret as a source offset, from whichever pane moved it last (for Ctrl+J, Calibrate, follow). */
   const caret = useRef<{ href: string; offset: number } | null>(null);
   /** Follow mode: the page anchor the caret was on last. */
@@ -204,9 +208,10 @@ export function Workspace({
     notify(i18n.t(known ? 'pdf.notice.scanAlready' : 'pdf.notice.scanAdded', { name: scanName(added) }));
   };
 
-  const removeScan = async (s: PdfSource) => {
+  /** `restore`: give the focus back to where it was (not when the project settings dialog stays open). */
+  const removeScan = async (s: PdfSource, restore = true) => {
     setRemoving(null);
-    restoreFocus();
+    if (restore) restoreFocus();
     // The viewer closes first (the next scan, else the previous one, is shown), then main closes the file.
     const i = scans.findIndex((x) => x.id === s.id);
     const rest = scans.filter((x) => x.id !== s.id);
@@ -488,6 +493,10 @@ export function Workspace({
           editor.current?.command(c.type);
         } else if (c.type === 'pdf') pdfActionRef.current(c.action);
         else if (c.type === 'selectScan') selectScanRef.current(c.id);
+        else if (c.type === 'projectSettings' && !document.querySelector('dialog[open]')) {
+          rememberFocus();
+          setSettingsOpen(true);
+        }
       }),
     [],
   );
@@ -611,6 +620,7 @@ export function Workspace({
 
   return (
     <div className="workspace">
+      <OcrCheckStyle settings={projectSettings.ocrCheck} />
       <DocumentBar documents={docs} index={index} unsaved={unsaved} onNavigate={onNavigate} />
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
@@ -669,6 +679,22 @@ export function Workspace({
           }}
         />
       )}
+      {settingsOpen && (
+        <ProjectSettingsDialog
+          opened={opened}
+          scans={scans}
+          currentScanId={scanId}
+          settings={projectSettings}
+          onAddScan={() => void addScan().catch((e: unknown) => logError('add scan', e))}
+          onRemoveScan={(s) => void removeScan(s, false)}
+          onSelectScan={selectScan}
+          onSettings={(patch) => void api.setProjectSettings(patch).catch((e: unknown) => logError('project settings', e))}
+          onClose={() => {
+            setSettingsOpen(false);
+            restoreFocus();
+          }}
+        />
+      )}
       {pageMapOpen && scan && <PageMapDialog map={pageMap} onChange={(m) => void storePageMap(m)} onClose={() => setPageMapOpen(false)} />}
       {adding && (
         <ErratumDialog
@@ -700,6 +726,24 @@ export function Workspace({
       )}
     </div>
   );
+}
+
+/**
+ * The misprint highlight (a project setting): elements of the text pane whose source has the chosen class get the
+ * chosen background. A style rule, so turning it on or off re-renders nothing.
+ */
+function OcrCheckStyle({ settings }: { settings: OcrCheck }) {
+  const { enabled, className, color } = settings;
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const style = document.createElement('style');
+    style.dataset.ocrCheck = '';
+    // The colour is #rrggbb (sanitized in main); the class name is escaped.
+    style.textContent = `.visual [data-classes~="${CSS.escape(className)}"] { background-color: ${color}; border-radius: 2px; }`;
+    document.head.append(style);
+    return () => style.remove();
+  }, [enabled, className, color]);
+  return null;
 }
 
 const documentName = (docs: DocumentEntry[], href: string) => {

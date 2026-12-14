@@ -2,8 +2,9 @@
  * Settings with the built app (`npm run test:e2e`):
  * - autosave off (global, in app-state.json): edits are not written, the document is marked `*` in the document
  *   list and the window title, also after switching documents; Ctrl+S (any layout) saves; closing offers *Save*;
- * - the elements Ctrl+I / Ctrl+B insert (per project, in the project file).
- * The settings are changed through the Settings menu, as a person would. The window is off-screen and inactive
+ * - the elements Ctrl+I / Ctrl+B insert and the misprint highlight (per project, in the project file);
+ * - the project settings dialog (Settings → Project settings…): the project's files, the scans.
+ * The settings are changed through the Settings menu and the dialog, as a person would. The window is off-screen and inactive
  * (ARCHITECTURE §10).
  */
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -30,6 +31,9 @@ beforeAll(async () => {
   pdf = path.join(dir, 'scan.pdf');
   await cp(path.join(FIXTURE_DIR, 'mini-epub'), epub, { recursive: true });
   await writeFile(pdf, '%PDF-1.4\n%fake\n');
+  // A possible misprint, marked by the tool that made the EPUB.
+  const other = docPath(OTHER);
+  await writeFile(other, (await readFile(other, 'utf8')).replace('strength of Antaeus', 'strength of <span class="note ocrCheck">Antaeus</span>'));
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -112,6 +116,19 @@ async function readJsonEventually(file: string, ok: (x: Record<string, unknown>)
   throw new Error(`${file} never matched`);
 }
 
+/** Settings → Project settings…, on the given tab. */
+async function openProjectSettings(app: ElectronApplication, page: Page, tab: 'general' | 'markup' = 'general'): Promise<void> {
+  await clickMenu(app, ['&Settings', '&Project settings…']);
+  await page.waitForSelector('.project-settings-dialog[open]');
+  await page.click(`.project-settings-dialog [role="tab"][data-tab="${tab}"]`);
+  await page.waitForSelector(`.project-settings-dialog [role="tabpanel"][data-tab="${tab}"]:not([hidden])`);
+}
+
+async function closeProjectSettings(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.project-settings-dialog', { state: 'detached' });
+}
+
 const savedState = (page: Page) =>
   page.waitForFunction(() => document.querySelector('.save-state')?.classList.contains('saved'), undefined, { timeout: 10_000 });
 
@@ -180,11 +197,12 @@ describe('Settings (E2E)', () => {
       await show(page, DOC);
       // Autosave is still off: it is a global setting and was stored.
       expect(await menuItem(app, ['&Settings', 'Save &automatically'])).toMatchObject({ checked: false });
-      expect(await menuItem(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<i>'])).toMatchObject({ checked: true, enabled: true });
-
-      await clickMenu(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<em>']);
-      await clickMenu(app, ['&Settings', '&Bold (Ctrl+B) in this project', '<strong>']);
-      expect(await menuItem(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<em>'])).toMatchObject({ checked: true });
+      await openProjectSettings(app, page, 'markup');
+      expect(await page.inputValue('select[data-tag="italic"]')).toBe('i');
+      expect(await page.inputValue('select[data-tag="bold"]')).toBe('b');
+      await page.selectOption('select[data-tag="italic"]', 'em');
+      await page.selectOption('select[data-tag="bold"]', 'strong');
+      await closeProjectSettings(page);
       await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => {
         const tags = (x.settings as { newTags?: { italic?: string; bold?: string } } | undefined)?.newTags;
         return tags?.italic === 'em' && tags.bold === 'strong';
@@ -202,7 +220,9 @@ describe('Settings (E2E)', () => {
       expect(await readFile(docPath(DOC), 'utf8')).toBe(expected);
 
       // Back to <i>: existing <em> is still italic (removing it works), new wrappers are <i>.
-      await clickMenu(app, ['&Settings', '&Italic (Ctrl+I) in this project', '<i>']);
+      await openProjectSettings(app, page, 'markup');
+      await page.selectOption('select[data-tag="italic"]', 'i');
+      await closeProjectSettings(page);
       await page.waitForTimeout(100);
       await place(page, 'Dear', 0, 'Dear'.length);
       await page.keyboard.press('Control+i');
@@ -212,6 +232,111 @@ describe('Settings (E2E)', () => {
       expect(await editorText(page)).toBe(before.replace('Dear Mother', '<i>Dear</i> <strong>Mother</strong>'));
       await page.keyboard.press('Control+s');
       await savedState(page);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('Settings → Project settings…, General: the project file, the EPUB folder and the scans; a scan is removed after asking', async () => {
+    const { app, page } = await launch();
+    try {
+      await page.waitForSelector('.workspace .source-editor .cm-content');
+      // No tag submenus in the Settings menu: the project's settings are in the dialog.
+      expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((i) => i.label === '&Settings')!.submenu!.items.map((i) => i.label).filter(Boolean))).toEqual([
+        'Save &automatically',
+        '&Project settings…',
+        '&Language',
+      ]);
+      await openProjectSettings(app, page);
+      const text = (sel: string) => page.textContent(`.project-settings-dialog ${sel}`);
+      expect(await page.getAttribute('[role="tab"][data-tab="general"]', 'aria-selected')).toBe('true');
+      expect(await text('.project-settings-name')).toBe('Settings');
+      expect(await text('[data-path="file"]')).toBe(path.join(dir, 'project', 'project.json'));
+      expect(await text('[data-path="epub"]')).toBe(epub);
+      expect(await page.$$eval('.scan-list li', (li) => li.map((l) => l.querySelector('.scan-path')!.textContent))).toEqual([pdf]);
+      expect(await text('.scan-list li .scan-shown')).toBe('Shown');
+      // Another menu command does not open a second dialog.
+      await clickMenu(app, ['&Settings', '&Project settings…']);
+      expect(await page.$$eval('dialog[open]', (d) => d.length)).toBe(1);
+
+      // The tabs: arrow keys move between them.
+      await page.focus('[role="tab"][data-tab="general"]');
+      await page.keyboard.press('ArrowRight');
+      expect(await page.getAttribute('[role="tab"][data-tab="markup"]', 'aria-selected')).toBe('true');
+      expect(await page.isVisible('.scan-list')).toBe(false);
+      await page.keyboard.press('ArrowLeft');
+      expect(await page.isVisible('.scan-list')).toBe(true);
+
+      // Removing a scan asks first; Cancel keeps it.
+      await page.click('.scan-list [data-action="removeScan"]');
+      await page.waitForSelector('.remove-scan-dialog[open]');
+      await page.click('.remove-scan-dialog button.primary');
+      expect(await page.$$('.scan-list li')).toHaveLength(1);
+      expect(await page.$('.project-settings-dialog[open]')).not.toBeNull();
+      await page.click('.scan-list [data-action="removeScan"]');
+      await page.click('.remove-scan-dialog [data-action="confirmRemove"]');
+      await page.waitForFunction(() => !document.querySelector('.scan-list'));
+      await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => Array.isArray(x.pdfs) && x.pdfs.length === 0);
+      expect(await page.$('.project-settings-dialog[open]')).not.toBeNull();
+      await closeProjectSettings(page);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('Project settings, Markup: possible misprints are highlighted; on/off, class and colour are stored in the project', async () => {
+    const { app, page } = await launch();
+    const projectFile = path.join(dir, 'project', 'project.json');
+    type Ocr = { enabled?: boolean; className?: string; color?: string };
+    const stored = (ok: (o: Ocr) => boolean) => readJsonEventually(projectFile, (x) => ok((x.settings as { ocrCheck?: Ocr } | undefined)?.ocrCheck ?? {}));
+    const background = () => page.$eval('.visual [data-classes~="ocrCheck"]', (el) => getComputedStyle(el).backgroundColor);
+    const PINK = 'rgb(255, 200, 210)';
+    const NONE = 'rgba(0, 0, 0, 0)';
+    try {
+      await page.waitForSelector('.workspace .source-editor .cm-content');
+      await show(page, OTHER);
+      // On by default: light pink.
+      expect(await page.textContent('.visual [data-classes~="ocrCheck"]')).toBe('Antaeus');
+      expect(await background()).toBe(PINK);
+
+      await openProjectSettings(app, page, 'markup');
+      expect(await page.isChecked('[data-setting="ocrEnabled"]')).toBe(true);
+      expect(await page.inputValue('[data-setting="ocrClass"]')).toBe('ocrCheck');
+      expect(await page.inputValue('[data-setting="ocrColor"]')).toBe('#ffc8d2');
+      expect(await page.isDisabled('[data-action="defaultColor"]')).toBe(true);
+
+      // Another colour applies at once; Default colour brings the pink back.
+      await page.fill('[data-setting="ocrColor"]', '#ffff00');
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.visual [data-classes~="ocrCheck"]')!).backgroundColor === 'rgb(255, 255, 0)');
+      await stored((o) => o.color === '#ffff00');
+      await page.click('[data-action="defaultColor"]');
+      await expect.poll(background).toBe(PINK);
+
+      // Off: no highlight.
+      await page.click('[data-setting="ocrEnabled"]');
+      await expect.poll(() => page.isChecked('[data-setting="ocrEnabled"]')).toBe(false);
+      await expect.poll(background).toBe(NONE);
+      await stored((o) => o.enabled === false);
+      await page.click('[data-setting="ocrEnabled"]');
+      await expect.poll(() => page.isChecked('[data-setting="ocrEnabled"]')).toBe(true);
+      await expect.poll(background).toBe(PINK);
+
+      // Another class. A name with a space is not stored, and the field shows the stored one again on blur.
+      await page.fill('[data-setting="ocrClass"]', 'note'); // the span has this class too
+      await stored((o) => o.className === 'note');
+      expect(await background()).toBe(PINK);
+      await page.fill('[data-setting="ocrClass"]', 'doubt');
+      await expect.poll(background).toBe(NONE);
+      await page.fill('[data-setting="ocrClass"]', 'two words');
+      expect(await page.getAttribute('[data-setting="ocrClass"]', 'aria-invalid')).toBe('true');
+      await page.click('[role="tab"][data-tab="markup"]');
+      expect(await page.inputValue('[data-setting="ocrClass"]')).toBe('doubt');
+      await page.fill('[data-setting="ocrClass"]', 'ocrCheck');
+      await stored((o) => o.className === 'ocrCheck' && o.enabled === true && o.color === '#ffc8d2');
+      await closeProjectSettings(page);
+      expect(await background()).toBe(PINK);
+      // Highlighting changes no text.
+      expect(await editorText(page)).toContain('strength of <span class="note ocrCheck">Antaeus</span>');
     } finally {
       await app.close();
     }

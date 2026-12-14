@@ -1,5 +1,19 @@
 # Changelog
 
+## Project settings dialog (2026-12-14)
+
+- **Settings → Project settings…** opens a dialog with two tabs. Changes apply at once; the dialog only closes.
+  - **General**: the project's name, the project file (`project.json`), the working folder (the extracted EPUB), and
+    the scans with their full paths. A scan can be shown, removed (after asking) or added from there.
+  - **Markup**: the elements Ctrl+I / Ctrl+B insert, and the **highlight of possible misprints**: the tool that made
+    the EPUB may wrap doubtful words in `<span class="ocrCheck">…</span>`; the text pane shows them on a coloured
+    background. On/off, the class (`ocrCheck` by default) and the colour (light pink by default) are per project.
+- The *Italic / Bold in this project* submenus are gone from the Settings menu: those settings are in the dialog.
+- `OpenedProject` carries `projectFile`, the absolute path of `project.json`. Project settings gain `ocrCheck`; older
+  project files get the defaults.
+- **Tests**: 2 new E2E tests (General tab: paths, scans, tabs, removing a scan; Markup tab: the highlight on/off,
+  class and colour, stored in the project); the tag test now goes through the dialog.
+
 ## Project folders (2026-12-09)
 
 - **A project is a folder you choose.** *New project…* asks for a project folder, which is created if needed; it

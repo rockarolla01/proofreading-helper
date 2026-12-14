@@ -264,7 +264,7 @@ export function App() {
             onPaneSizes={commitPaneSizes}
             view={view}
             autosave={settings.autosave}
-            tags={projectSettings.newTags}
+            projectSettings={projectSettings}
           />
         )
       ) : (

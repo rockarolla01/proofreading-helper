@@ -119,6 +119,9 @@ function inlineElement(x: XElement): HTMLElement {
   else el = document.createElement('span');
   if (name === 'a' && x.attrs.some((a) => a.name === 'href')) el.className = 'link';
   el.dataset.tag = x.name;
+  // The source's classes, for the misprint highlight (a project setting, matched with `[data-classes~=…]`).
+  const classes = x.attrs.find((a) => a.name === 'class')?.value.trim();
+  if (classes) el.dataset.classes = classes;
   return el;
 }
 
