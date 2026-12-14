@@ -401,9 +401,11 @@ them. The folder holds:
       pageMap: { anchorPattern: string, segments: { fromLabel: string, pdfIndexOffset: number, pagesPerSheet?: 2 }[] },
     }[],
     currentPdfId: string | null,  // the scan shown
-    settings: {                                                         // Settings → Project settings…, Markup tab
-      newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' },
+    settings: {                                                         // Settings → Project settings…
+      newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' },              // Markup tab
       ocrCheck: { enabled: boolean, className: string, color: '#rrggbb' },  // misprint highlight; on, 'ocrCheck', '#ffc8d2'
+      textWidth: number | null,  // General tab: paragraph width, px at 100 % scale (200–4000); null = 812 px at any scale (§8)
+      textLeft: number | null,   // General tab: where the text starts, px from the pane's left (not scaled); null = centred
     },
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],
@@ -573,6 +575,13 @@ caret is kept by logical position.
   (whitespace still collapsed by the projection), the container scrolls horizontally, and the caret is kept in view with
   some context on both sides.
 - **Display scale**: CSS `font-size` on the container only (steps from 70 % to 300 %). It never touches book files.
+- **Text column** (multi-line mode, per project): by default 812 px of text at any scale, centred. A project can set
+  the width in px at 100 % scale; it is multiplied by the display scale, so the lines break at the same words at any
+  scale and can be matched to the scan once. It is a maximum: a narrower pane still wraps at its own width. It can
+  also set where the text starts (px from the pane's left, not scaled); the column is then no longer centred. Set in
+  *Project settings → General*, or by dragging the column's edges: grips outside the editable root, each edge on its
+  own (the other stays put; `text-box.ts`), stored when the drag ends. A double-click on the left edge centres the
+  column, on the right edge gives the default width.
 - **Position kept on mode/scale change**: capture the caret's logical position and the current block's viewport-relative
   top, re-layout, restore the selection, then restore the scroll so that block stays at the same height.
 - **Current block** is highlighted, and so is its source range in CodeMirror.

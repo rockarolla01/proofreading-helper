@@ -1,5 +1,24 @@
 # Changelog
 
+## Text column of the text pane: width and position (2026-12-14)
+
+- In multi-line mode the text pane's paragraphs had a fixed width, which could be narrower than a printed line at the
+  chosen scale. The column's width and where it starts are now **project settings**, kept in `project.json`
+  (`settings.textWidth`, `settings.textLeft`):
+  - **drag the left or right edge of the text** in the text pane (the pointer turns into ↔; the position and width
+    are shown while dragging). Each edge moves on its own; the other stays put. A double-click on the left edge
+    centres the text again, on the right edge gives the default width;
+  - or type them in **Project settings → General → Text pane**: *Paragraph width* (with a *Default* button) and
+    *Text starts at* (empty, or the *Centre* button: centred).
+- The width is in pixels at 100 % scale and grows and shrinks with the text scale, so once the lines break as on the
+  scan they keep doing so at any scale. Where the text starts is not scaled. A pane narrower than the column still
+  wraps at its own width. The default is the old layout (812 px of text at any scale, centred); single-line mode
+  ignores both settings.
+- Project files without the settings get the defaults.
+- **Tests**: the project-settings unit test covers both settings (limits, rounding, reset, stored per project); a new
+  unit test for dragging an edge; 1 new E2E test (typed in the dialog, scaled with the text, each edge dragged on its
+  own, double-click resets, no grips in single-line mode).
+
 ## Project settings dialog (2026-12-14)
 
 - **Settings → Project settings…** opens a dialog with two tabs. Changes apply at once; the dialog only closes.

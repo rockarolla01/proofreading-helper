@@ -198,6 +198,28 @@ export class VisualEditor {
     }
   }
 
+  /**
+   * The paragraph column (the project's settings): its width in CSS pixels at 100 % scale, or `null` for the default;
+   * the text's left edge in pixels from the pane's left, or `null` to centre the column. The current block stays at
+   * the same height in the viewport while the text reflows.
+   */
+  setTextBox(width: number | null, left: number | null): void {
+    // Style properties, not classes: React owns the root's class list.
+    const max = width === null ? '' : `calc(${width}px * var(--epub-scale, 1))`;
+    // The margin puts the text (not the label margin) at `left`; at least 200px of text stays in a narrow pane.
+    const start = left === null ? '' : `max(0px, min(${left}px - var(--pad-start), 100% - 200px - var(--pad-start) - var(--pad-end)))`;
+    const style = this.root.style;
+    if (style.getPropertyValue('--text-max') === max && style.getPropertyValue('--text-start') === start) return;
+    const anchor = this.anchorBlock();
+    const before = anchor ? anchor.getBoundingClientRect().top : 0;
+    for (const [prop, value] of [['--text-max', max], ['--text-start', start]] as const) {
+      if (value) style.setProperty(prop, value);
+      else style.removeProperty(prop);
+    }
+    const scroller = this.scroller();
+    if (anchor && scroller) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
+  }
+
   private scroller(): HTMLElement | null {
     return this.root.parentElement;
   }

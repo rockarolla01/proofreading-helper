@@ -2,7 +2,7 @@
  * Settings with the built app (`npm run test:e2e`):
  * - autosave off (global, in app-state.json): edits are not written, the document is marked `*` in the document
  *   list and the window title, also after switching documents; Ctrl+S (any layout) saves; closing offers *Save*;
- * - the elements Ctrl+I / Ctrl+B insert and the misprint highlight (per project, in the project file);
+ * - the elements Ctrl+I / Ctrl+B insert, the misprint highlight and the text column's width and left edge (per project, in the project file);
  * - the project settings dialog (Settings → Project settings…): the project's files, the scans.
  * The settings are changed through the Settings menu and the dialog, as a person would. The window is off-screen and inactive
  * (ARCHITECTURE §10).
@@ -337,6 +337,128 @@ describe('Settings (E2E)', () => {
       expect(await background()).toBe(PINK);
       // Highlighting changes no text.
       expect(await editorText(page)).toContain('strength of <span class="note ocrCheck">Antaeus</span>');
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('text column: width and left edge typed in Project settings or dragged, each edge on its own; stored in the project', async () => {
+    const { app, page } = await launch();
+    const projectFile = path.join(dir, 'project', 'project.json');
+    type Box = { textWidth?: number | null; textLeft?: number | null };
+    const stored = (ok: (b: Box) => boolean) => readJsonEventually(projectFile, (x) => ok((x.settings as Box | undefined) ?? {}));
+    /** The text column's content box, in CSS pixels from the pane's left. */
+    const column = () =>
+      page.$eval('.visual', (el) => {
+        const s = getComputedStyle(el);
+        const left = el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().left + parseFloat(s.paddingLeft);
+        const width = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+        return { left: Math.round(left), width, right: Math.round(left + width), pane: el.parentElement!.clientWidth };
+      });
+    const contentWidth = async () => (await column()).width;
+    /** Drag an edge's grip by `dx`; checks the label shown while dragging. */
+    async function drag(side: 'left' | 'right', dx: number, label: string): Promise<void> {
+      // The grip follows the column's edge once the pane has laid out.
+      await page.waitForFunction((sd) => {
+        const g = document.querySelector(`[data-edge-grip="${sd}"]`)!.getBoundingClientRect();
+        const v = document.querySelector('.visual')!;
+        const r = v.getBoundingClientRect();
+        const st = getComputedStyle(v);
+        const edge = sd === 'left' ? r.left + parseFloat(st.paddingLeft) - 12 : r.right - parseFloat(st.paddingRight) + 12;
+        return Math.abs(g.left + g.width / 2 - edge) < 1;
+      }, side);
+      const box = (await page.$(`[data-edge-grip="${side}"]`).then((g) => g!.boundingBox()))!;
+      const x = box.x + box.width / 2;
+      const y = box.y + 40;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y, { steps: 4 });
+      expect(await page.textContent(`[data-edge-grip="${side}"] .edge-grip-label`)).toBe(label);
+      await page.mouse.up();
+      await page.waitForSelector('.edge-grip-label', { state: 'detached' });
+    }
+    try {
+      await page.waitForSelector('.workspace .source-editor .cm-content');
+      await show(page, DOC);
+      // A wide window, so the text pane is wider than the widths tried here (it stays off-screen).
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(2400, 900));
+      await page.waitForFunction(() => document.querySelector('.visual-scroll')!.clientWidth > 1000);
+      expect(await page.$$('[data-edge-grip]')).toHaveLength(2);
+      // The default: 812 px at any scale, centred, as before the settings existed.
+      const initial = await column();
+      expect(initial.width).toBe(812);
+      expect(Math.abs(initial.left - (initial.pane - initial.right))).toBeLessThanOrEqual(1);
+
+      await openProjectSettings(app, page);
+      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('812');
+      expect(await page.inputValue('[data-setting="textLeft"]')).toBe('');
+      expect(await page.isDisabled('[data-action="defaultWidth"]')).toBe(true);
+      expect(await page.isDisabled('[data-action="centreText"]')).toBe(true);
+      await page.fill('[data-setting="textWidth"]', '300');
+      await stored((b) => b.textWidth === 300);
+      await expect.poll(contentWidth).toBe(300);
+      // Out of the limits: not stored; the field shows the stored width again on blur.
+      await page.fill('[data-setting="textWidth"]', '20');
+      expect(await page.getAttribute('[data-setting="textWidth"]', 'aria-invalid')).toBe('true');
+      await page.click('[role="tab"][data-tab="general"]');
+      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('300');
+      // Where the text starts; empty centres it again.
+      await page.fill('[data-setting="textLeft"]', '100');
+      await stored((b) => b.textLeft === 100);
+      await expect.poll(column).toMatchObject({ left: 100, width: 300 });
+      await page.fill('[data-setting="textLeft"]', '');
+      await stored((b) => b.textLeft === null);
+      await closeProjectSettings(page);
+
+      // The width grows with the text scale (the lines break at the same words); the left edge doesn't move.
+      await page.evaluate(() => window.epw.setViewSettings({ epubScale: 1.25 }));
+      await expect.poll(contentWidth).toBe(375);
+      await page.evaluate(() => window.epw.setViewSettings({ epubScale: 1 }));
+      await expect.poll(contentWidth).toBe(300);
+
+      // The right edge alone: the text keeps starting where it did (the column is no longer centred).
+      const centred = await column();
+      await drag('right', -20, `Left ${centred.left} px · width 280 px at 100 %`);
+      await stored((b) => b.textWidth === 280 && b.textLeft === centred.left);
+      expect(await column()).toMatchObject({ left: centred.left, width: 280, right: centred.right - 20 });
+      // The left edge alone: the right edge stays put.
+      await drag('left', 30, `Left ${centred.left + 30} px · width 250 px at 100 %`);
+      await stored((b) => b.textWidth === 250 && b.textLeft === centred.left + 30);
+      expect(await column()).toMatchObject({ left: centred.left + 30, width: 250, right: centred.right - 20 });
+      await drag('left', -130, `Left ${centred.left - 100} px · width 380 px at 100 %`);
+      await stored((b) => b.textWidth === 380 && b.textLeft === centred.left - 100);
+      // At another scale the text starts at the same place and the width grows.
+      await page.evaluate(() => window.epw.setViewSettings({ epubScale: 1.25 }));
+      await expect.poll(column).toMatchObject({ left: centred.left - 100, width: 475 });
+      await page.evaluate(() => window.epw.setViewSettings({ epubScale: 1 }));
+      await expect.poll(contentWidth).toBe(380);
+
+      // Double-click the left edge: centred again, the width kept; the right edge: the default width.
+      await page.dblclick('[data-edge-grip="left"]');
+      await stored((b) => b.textLeft === null && b.textWidth === 380);
+      await page.dblclick('[data-edge-grip="right"]');
+      await stored((b) => b.textLeft === null && b.textWidth === null);
+      await expect.poll(column).toEqual(initial);
+
+      await openProjectSettings(app, page);
+      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('812');
+      await page.fill('[data-setting="textWidth"]', '420');
+      await page.fill('[data-setting="textLeft"]', '60');
+      await stored((b) => b.textWidth === 420 && b.textLeft === 60);
+      expect(await page.isDisabled('[data-action="defaultWidth"]')).toBe(false);
+      await page.click('[data-action="defaultWidth"]');
+      await page.click('[data-action="centreText"]');
+      await stored((b) => b.textWidth === null && b.textLeft === null);
+      await expect.poll(() => page.inputValue('[data-setting="textWidth"]')).toBe('812');
+      await expect.poll(() => page.inputValue('[data-setting="textLeft"]')).toBe('');
+      await closeProjectSettings(page);
+
+      // Single-line mode doesn't use them: no grips.
+      await page.evaluate(() => window.epw.setViewSettings({ layout: 'single' }));
+      await page.waitForSelector('[data-edge-grip]', { state: 'detached' });
+      await page.evaluate(() => window.epw.setViewSettings({ layout: 'multi' }));
+      await page.waitForSelector('[data-edge-grip]');
+      await expect.poll(column).toEqual(initial);
     } finally {
       await app.close();
     }

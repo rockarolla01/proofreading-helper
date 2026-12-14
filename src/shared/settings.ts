@@ -40,9 +40,39 @@ export interface ProjectSettings {
   /** The element Ctrl+I / Ctrl+B wrap new text in (§7.3). Both elements of a pair always count as italic / bold. */
   newTags: NewTags;
   ocrCheck: OcrCheck;
+  /**
+   * Width of the text pane's paragraphs in multi-line mode, in CSS pixels at 100 % scale. It grows and shrinks with
+   * the display scale, so lines break at the same words at any scale (set it to match the scan's lines). `null`: the
+   * default, a fixed {@link DEFAULT_TEXT_WIDTH} px at any scale. A narrower pane still wraps at its own width.
+   */
+  textWidth: number | null;
+  /**
+   * Where the text pane's paragraphs start in multi-line mode: CSS pixels from the pane's left edge to the text (not
+   * scaled; the text stays at the same place at any scale). `null`: the column is centred.
+   */
+  textLeft: number | null;
 }
 
-export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = { newTags: { ...DEFAULT_NEW_TAGS }, ocrCheck: { ...DEFAULT_OCR_CHECK } };
+export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = { newTags: { ...DEFAULT_NEW_TAGS }, ocrCheck: { ...DEFAULT_OCR_CHECK }, textWidth: null, textLeft: null };
+
+/** The text pane's paragraph width when the project doesn't set one (CSS `.visual`). */
+export const DEFAULT_TEXT_WIDTH = 812;
+export const MIN_TEXT_WIDTH = 200;
+export const MAX_TEXT_WIDTH = 4000;
+
+export const MAX_TEXT_LEFT = 4000;
+
+/** A width to store: whole pixels within the limits; `null` for anything that isn't a finite number. */
+export function clampTextWidth(w: unknown): number | null {
+  if (typeof w !== 'number' || !Number.isFinite(w)) return null;
+  return Math.round(Math.min(MAX_TEXT_WIDTH, Math.max(MIN_TEXT_WIDTH, w)));
+}
+
+/** A left edge to store: whole pixels, 0 to {@link MAX_TEXT_LEFT}; `null` for anything that isn't a finite number. */
+export function clampTextLeft(x: unknown): number | null {
+  if (typeof x !== 'number' || !Number.isFinite(x)) return null;
+  return Math.round(Math.min(MAX_TEXT_LEFT, Math.max(0, x)));
+}
 
 export const ITALIC_TAGS = ['i', 'em'] as const satisfies readonly NewTags['italic'][];
 export const BOLD_TAGS = ['b', 'strong'] as const satisfies readonly NewTags['bold'][];
@@ -57,8 +87,17 @@ export function sanitizeSettings(raw: unknown, base: AppSettings = DEFAULT_SETTI
 }
 
 export function sanitizeProjectSettings(raw: unknown, base: ProjectSettings = DEFAULT_PROJECT_SETTINGS): ProjectSettings {
-  const s: ProjectSettings = { newTags: { ...base.newTags }, ocrCheck: { ...DEFAULT_OCR_CHECK, ...base.ocrCheck } };
+  const s: ProjectSettings = {
+    newTags: { ...base.newTags },
+    ocrCheck: { ...DEFAULT_OCR_CHECK, ...base.ocrCheck },
+    textWidth: clampTextWidth(base.textWidth),
+    textLeft: clampTextLeft(base.textLeft),
+  };
   if (!isObject(raw)) return s;
+  if (raw.textWidth === null) s.textWidth = null;
+  else if (typeof raw.textWidth === 'number' && Number.isFinite(raw.textWidth)) s.textWidth = clampTextWidth(raw.textWidth);
+  if (raw.textLeft === null) s.textLeft = null;
+  else if (typeof raw.textLeft === 'number' && Number.isFinite(raw.textLeft)) s.textLeft = clampTextLeft(raw.textLeft);
   if (isObject(raw.newTags)) {
     const { italic, bold } = raw.newTags;
     if (ITALIC_TAGS.includes(italic as never)) s.newTags.italic = italic as NewTags['italic'];
@@ -77,6 +116,10 @@ export function sanitizeProjectSettings(raw: unknown, base: ProjectSettings = DE
 export interface ProjectSettingsPatch {
   newTags?: Partial<NewTags>;
   ocrCheck?: Partial<OcrCheck>;
+  /** `null`: back to the default width. */
+  textWidth?: number | null;
+  /** `null`: the column centred again. */
+  textLeft?: number | null;
 }
 
 export function patchProjectSettings(base: ProjectSettings, patch: unknown): ProjectSettings {
@@ -85,6 +128,8 @@ export function patchProjectSettings(base: ProjectSettings, patch: unknown): Pro
     {
       newTags: isObject(patch.newTags) ? { ...base.newTags, ...patch.newTags } : base.newTags,
       ocrCheck: isObject(patch.ocrCheck) ? { ...base.ocrCheck, ...patch.ocrCheck } : base.ocrCheck,
+      textWidth: 'textWidth' in patch ? patch.textWidth : base.textWidth,
+      textLeft: 'textLeft' in patch ? patch.textLeft : base.textLeft,
     },
     base,
   );
