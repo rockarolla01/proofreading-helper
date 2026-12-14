@@ -644,6 +644,9 @@ export function Workspace({
               doc={d}
               view={view}
               tags={tags}
+              textWidth={projectSettings.textWidth}
+              textLeft={projectSettings.textLeft}
+              onTextBox={(patch) => void api.setProjectSettings(patch).catch((e: unknown) => logError('text column', e))}
               editorRef={editor}
               onNotice={notify}
               onStatus={setVisual}

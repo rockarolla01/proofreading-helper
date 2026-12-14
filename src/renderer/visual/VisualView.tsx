@@ -4,11 +4,13 @@ import { EditorView } from '@codemirror/view';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { OpenDocument } from '../../core/document.js';
 import type { NewTags } from '../../core/index.js';
+import type { ProjectSettingsPatch } from '../../shared/settings.js';
 import type { ViewSettings } from '../../shared/view.js';
 import { contentOf, type Session, type SessionDoc } from '../session/session.js';
 import { useI18n } from '../shell/i18n.js';
 import { setCurrentBlock } from '../source/editor.js';
 import { VisualEditor, type EditKind, type VisualHost, type VisualStatus } from './editor.js';
+import { dragged, type Side, type TextBox } from './text-box.js';
 
 /**
  * The word around a source offset, so linking scrolls the whole word into view: the source lines don't
@@ -29,6 +31,9 @@ const USER_EVENT: Record<EditKind, string> = {
   merge: 'delete.merge',
 };
 
+/** The project settings the text column's edges change. */
+export type TextBoxPatch = Pick<ProjectSettingsPatch, 'textWidth' | 'textLeft'>;
+
 /** The host element; `epwEditor` is read by the E2E tests. */
 export type VisualRoot = HTMLDivElement & { epwEditor?: VisualEditor };
 
@@ -41,6 +46,9 @@ export function VisualView({
   doc,
   view,
   tags,
+  textWidth,
+  textLeft,
+  onTextBox,
   editorRef,
   onNotice,
   onStatus,
@@ -52,6 +60,12 @@ export function VisualView({
   view: ViewSettings;
   /** The elements Ctrl+I / Ctrl+B insert (project setting). */
   tags: NewTags;
+  /** Paragraph width at 100 % scale, or `null` for the default (project setting). */
+  textWidth: number | null;
+  /** Where the text starts, from the pane's left, or `null`: centred (project setting). */
+  textLeft: number | null;
+  /** The person dragged an edge of the column, or double-clicked one (`null`: back to the default). */
+  onTextBox: (patch: TextBoxPatch) => void;
   /** For menu commands and caret linking from the source pane. */
   editorRef: RefObject<VisualEditor | null>;
   onNotice: (text: string) => void;
@@ -136,35 +150,141 @@ export function VisualView({
   }, [tags, editorRef]);
 
   useLayoutEffect(() => {
+    editorRef.current?.setTextBox(textWidth, textLeft);
+  }, [textWidth, textLeft, editorRef]);
+
+  useLayoutEffect(() => {
     box.current?.parentElement?.scrollTo(0, 0);
   }, [doc.href]);
 
   return (
-    <div className={view.layout === 'single' ? 'visual-scroll single' : 'visual-scroll'}>
-      {invalid && <Banner invalid={invalid} />}
-      {!valid && invalid && (
-        <ul className="diagnostics">
-          {invalid.diagnostics.map((d, i) => (
-            <li key={i} className={d.severity}>
-              {i18n.t('status.diagnostic', { line: d.line, message: i18n.core(d.code, d.params, d.message) })}
-            </li>
-          ))}
-        </ul>
-      )}
-      {valid && valid.context.projection.blocks.length === 0 && <div className="placeholder">{i18n.t('visual.empty')}</div>}
-      <div className={invalid ? 'visual stale' : 'visual'} ref={box} lang="" hidden={!valid} />
-      {confirm && (
-        <MergeDialog
-          message={confirm.message}
-          onAnswer={(ok) => {
-            setConfirm(null);
-            // After the dialog is gone, so the text pane gets the focus back.
-            setTimeout(ok ? confirm.ok : confirm.cancel, 0);
-          }}
-        />
-      )}
+    <div className="visual-frame">
+      <div className={view.layout === 'single' ? 'visual-scroll single' : 'visual-scroll'}>
+        {invalid && <Banner invalid={invalid} />}
+        {!valid && invalid && (
+          <ul className="diagnostics">
+            {invalid.diagnostics.map((d, i) => (
+              <li key={i} className={d.severity}>
+                {i18n.t('status.diagnostic', { line: d.line, message: i18n.core(d.code, d.params, d.message) })}
+              </li>
+            ))}
+          </ul>
+        )}
+        {valid && valid.context.projection.blocks.length === 0 && <div className="placeholder">{i18n.t('visual.empty')}</div>}
+        <div className={invalid ? 'visual stale' : 'visual'} ref={box} lang="" hidden={!valid} />
+        {confirm && (
+          <MergeDialog
+            message={confirm.message}
+            onAnswer={(ok) => {
+              setConfirm(null);
+              // After the dialog is gone, so the text pane gets the focus back.
+              setTimeout(ok ? confirm.ok : confirm.cancel, 0);
+            }}
+          />
+        )}
+      </div>
+      {valid && view.layout === 'multi' && <EdgeGrips root={box} scale={view.epubScale} editorRef={editorRef} onChange={onTextBox} />}
     </div>
   );
+}
+
+/**
+ * The left and right edges of the text column in multi-line mode, each dragged on its own: the right one sets the
+ * paragraph width (to match the scan's lines), the left one where the text starts; the other edge stays put. Once an
+ * edge is dragged the column is no longer centred. A double-click on the left edge centres the column again, on the
+ * right edge gives the default width. Stored once the drag ends; while dragging only the text pane reflows.
+ */
+function EdgeGrips({
+  root,
+  scale,
+  editorRef,
+  onChange,
+}: {
+  root: RefObject<VisualRoot | null>;
+  scale: number;
+  editorRef: RefObject<VisualEditor | null>;
+  onChange: (patch: TextBoxPatch) => void;
+}) {
+  const i18n = useI18n();
+  /** Where the grips are, from the pane's left. */
+  const [at, setAt] = useState<Record<Side, number> | null>(null);
+  /** The column while dragging, shown next to the edge. */
+  const [shown, setShown] = useState<{ side: Side; width: number; left: number } | null>(null);
+  const drag = useRef<{ side: Side; x: number; box: TextBox; result: { width: number; left: number } | null } | null>(null);
+
+  // Follow the column's edges: they move with the pane's size, the settings, the scale and the block labels.
+  useLayoutEffect(() => {
+    const el = root.current;
+    const scroller = el?.parentElement;
+    if (!el || !scroller) return;
+    const place = () => {
+      const b = measure(el);
+      // Beside the text, not over the label margin or the scroll bar.
+      setAt({ left: Math.max(4, b.left - 12), right: Math.min(b.left + b.width + 12, scroller.clientWidth - 4) });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [root]);
+
+  const finish = () => {
+    const d = drag.current;
+    drag.current = null;
+    setShown(null);
+    if (d?.result) onChange({ textWidth: d.result.width, textLeft: d.result.left });
+  };
+
+  const grip = (side: Side) => (
+    <div
+      key={side}
+      className={shown?.side === side ? `edge-grip ${side} dragging` : `edge-grip ${side}`}
+      style={{ left: at?.[side] ?? 0 }}
+      hidden={at === null}
+      title={i18n.t(side === 'left' ? 'visual.leftGrip' : 'visual.rightGrip')}
+      data-edge-grip={side}
+      onPointerDown={(e) => {
+        const el = root.current;
+        if (e.button !== 0 || !el) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { side, x: e.clientX, box: measure(el), result: null };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const r = dragged(d.box, d.side, e.clientX - d.x, scale);
+        if (d.result && r.width === d.result.width && r.left === d.result.left) return;
+        d.result = r;
+        editorRef.current?.setTextBox(r.width, r.left);
+        setShown({ side, ...r });
+      }}
+      onPointerUp={finish}
+      // A cancelled drag (the window lost the pointer): keep what was shown, like a finished one.
+      onLostPointerCapture={finish}
+      onDoubleClick={() => onChange(side === 'left' ? { textLeft: null } : { textWidth: null })}
+    >
+      {shown?.side === side && <span className="edge-grip-label">{i18n.t('visual.textBoxValue', { left: String(shown.left), width: String(shown.width) })}</span>}
+    </div>
+  );
+
+  return (
+    <>
+      {grip('left')}
+      {grip('right')}
+    </>
+  );
+}
+
+/** The column of `el`, the text pane's root, in its scroller. */
+function measure(el: HTMLElement): TextBox {
+  const scroller = el.parentElement!;
+  const style = getComputedStyle(el);
+  const padStart = parseFloat(style.paddingLeft);
+  const padEnd = parseFloat(style.paddingRight);
+  const left = el.getBoundingClientRect().left - scroller.getBoundingClientRect().left - scroller.clientLeft + scroller.scrollLeft + padStart;
+  return { left, width: el.clientWidth - padStart - padEnd, minLeft: padStart, maxRight: scroller.clientWidth - padEnd };
 }
 
 function Banner({ invalid }: { invalid: Extract<OpenDocument, { valid: false }> }) {

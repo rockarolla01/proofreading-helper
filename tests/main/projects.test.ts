@@ -268,28 +268,43 @@ describe('PDF and page map', () => {
     expect(empty.ok && [empty.value.pdfs, empty.value.currentPdfId]).toEqual([[], null]);
   });
 
-  test('project settings: <i>/<b> and the misprint highlight by default, stored per project, patched field by field, sanitized', async () => {
+  test('project settings: <i>/<b>, the misprint highlight and the default text column by default, stored per project, patched field by field, sanitized', async () => {
     const svc = new ProjectService(store, silentLog());
     const r = await svc.create(input());
     if (!r.ok) throw new Error('create failed');
     const ocr = { enabled: true, className: 'ocrCheck', color: '#ffc8d2' };
-    expect(r.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' }, ocrCheck: ocr });
-    expect(svc.setSettings({ newTags: { italic: 'em' } })).toEqual({ newTags: { italic: 'em', bold: 'b' }, ocrCheck: ocr });
-    expect(svc.setSettings({ newTags: { bold: 'strong', italic: 'span' } })).toEqual({ newTags: { italic: 'em', bold: 'strong' }, ocrCheck: ocr });
-    expect(svc.setSettings('nonsense')).toEqual({ newTags: { italic: 'em', bold: 'strong' }, ocrCheck: ocr });
+    expect(r.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' }, ocrCheck: ocr, textWidth: null, textLeft: null });
+    expect(svc.setSettings({ newTags: { italic: 'em' } })).toEqual({ newTags: { italic: 'em', bold: 'b' }, ocrCheck: ocr, textWidth: null, textLeft: null });
+    expect(svc.setSettings({ newTags: { bold: 'strong', italic: 'span' } })).toEqual({ newTags: { italic: 'em', bold: 'strong' }, ocrCheck: ocr, textWidth: null, textLeft: null });
+    expect(svc.setSettings('nonsense')).toEqual({ newTags: { italic: 'em', bold: 'strong' }, ocrCheck: ocr, textWidth: null, textLeft: null });
     // The highlight: each field on its own; a class with spaces, an empty one or a colour that isn't #rrggbb is refused.
     expect(svc.setSettings({ ocrCheck: { enabled: false, color: '#AABBCC' } })!.ocrCheck).toEqual({ enabled: false, className: 'ocrCheck', color: '#aabbcc' });
     expect(svc.setSettings({ ocrCheck: { className: 'ocr check', color: 'red' } })!.ocrCheck).toEqual({ enabled: false, className: 'ocrCheck', color: '#aabbcc' });
     expect(svc.setSettings({ ocrCheck: { className: '' } })!.ocrCheck.className).toBe('ocrCheck');
     expect(svc.setSettings({ ocrCheck: { className: 'doubt' } })!.ocrCheck.className).toBe('doubt');
+    // The paragraph width: whole pixels within the limits; null is the default; anything else keeps the stored one.
+    expect(svc.setSettings({ textWidth: 700.4 })!.textWidth).toBe(700);
+    expect(svc.setSettings({ textWidth: 'wide' })!.textWidth).toBe(700);
+    expect(svc.setSettings({ textWidth: 50 })!.textWidth).toBe(200);
+    expect(svc.setSettings({ textWidth: 1e6 })!.textWidth).toBe(4000);
+    expect(svc.setSettings({ textWidth: null, textLeft: null })!.textWidth).toBeNull();
+    expect(svc.setSettings({ newTags: { bold: 'strong' } })!.textWidth).toBeNull();
+    expect(svc.setSettings({ textWidth: 640, textLeft: 96 })!.textWidth).toBe(640);
+    expect(svc.setSettings({ ocrCheck: { enabled: false } })!.textWidth).toBe(640);
+    // Where the text starts: whole pixels from 0; null centres the column; set on its own.
+    expect(svc.setSettings({ textLeft: -5 })!.textLeft).toBe(0);
+    expect(svc.setSettings({ textLeft: 95.6 })).toMatchObject({ textLeft: 96, textWidth: 640 });
+    expect(svc.setSettings({ textLeft: 'left' })!.textLeft).toBe(96);
+    expect(svc.setSettings({ textLeft: null })).toMatchObject({ textLeft: null, textWidth: 640 });
+    expect(svc.setSettings({ textLeft: 96 })!.textLeft).toBe(96);
     await svc.close();
     expect(svc.setSettings({ newTags: { italic: 'i' } })).toBeNull();
     const reopened = await new ProjectService(store, silentLog()).open(folder);
     if (!reopened.ok) throw new Error('open failed');
-    expect(reopened.value.settings).toEqual({ newTags: { italic: 'em', bold: 'strong' }, ocrCheck: { enabled: false, className: 'doubt', color: '#aabbcc' } });
+    expect(reopened.value.settings).toEqual({ newTags: { italic: 'em', bold: 'strong' }, ocrCheck: { enabled: false, className: 'doubt', color: '#aabbcc' }, textWidth: 640, textLeft: 96 });
     // Another project keeps its own.
     const other = await new ProjectService(store, silentLog()).create({ ...input(), folder: path.join(dir, 'other'), name: 'Other' });
-    expect(other.ok && other.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' }, ocrCheck: ocr });
+    expect(other.ok && other.value.settings).toEqual({ newTags: { italic: 'i', bold: 'b' }, ocrCheck: ocr, textWidth: null, textLeft: null });
   });
 
   test('errata list: empty at first, stored in the project, sanitized, refused for another project', async () => {

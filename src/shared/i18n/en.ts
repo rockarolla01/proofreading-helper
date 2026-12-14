@@ -186,6 +186,15 @@ export const en = {
   'projectSettings.ocrColor': 'Colour',
   'projectSettings.ocrSample': 'Sample',
   'projectSettings.ocrDefaultColor': 'Default colour',
+  'projectSettings.textPane': 'Text pane',
+  'projectSettings.textWidth': 'Paragraph width',
+  'projectSettings.textWidthUnit': 'px at 100 % scale',
+  'projectSettings.textWidthDefault': 'Default ({width} px)',
+  'projectSettings.textWidthHint': 'Set the width so the lines break as on the scan. It grows and shrinks with the text scale, so the lines stay the same at any scale. You can also drag the left and right edges of the text in the text pane; each moves on its own. Single-line mode ignores both settings.',
+  'projectSettings.textLeft': 'Text starts at',
+  'projectSettings.textLeftUnit': 'px from the left of the pane',
+  'projectSettings.textLeftPlaceholder': 'centred',
+  'projectSettings.textCentre': 'Centre',
   'projectSettings.close': 'Close',
 
   // Toolbar and document list.
@@ -266,6 +275,9 @@ export const en = {
   'visual.pageMarker': 'Page {label}',
   'visual.anchor': 'Anchor {id}',
   'visual.lineBreak': 'Line break',
+  'visual.leftGrip': 'Drag to move where the text starts; double-click to centre the text',
+  'visual.rightGrip': 'Drag to change the paragraph width; double-click for the default width',
+  'visual.textBoxValue': 'Left {left} px · width {width} px at 100 %',
 
   // Status bar.
   'status.blocks': { one: '{count} paragraph', other: '{count} paragraphs' },
