@@ -170,6 +170,39 @@ button.icon {
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.25);
 }
+/* A dialog's title, with a cross at the right that closes it as its Close button does. The cross is centred on the
+   title's line and sits 12 px from the dialog's right edge (half the padding). */
+.dialog-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+.dialog .dialog-title-row h2 {
+  margin: 0;
+}
+.dialog .dialog-close {
+  flex: none;
+  margin-block: -6px;
+  margin-inline-end: -12px;
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.dialog .dialog-close:hover {
+  border-color: var(--line);
+  color: var(--ink);
+}
+.dialog .dialog-close svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
 .dialog h2 {
   margin-block: 0 16px;
   font-size: 17px;
@@ -237,6 +270,14 @@ button.icon {
   border-radius: 4px;
   background: #fff;
 }
+/* "PDF" and "EPUB" at the start of the two bars at the top; as wide as each other, so what follows lines up. */
+.bar-prefix {
+  flex: none;
+  min-inline-size: 4.5ch;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
 .toolbar .position {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -267,9 +308,10 @@ button.icon {
   border-inline-start: 1px solid var(--line);
   background: var(--panel);
 }
+/* Square buttons, at the larger of the two sizes they had. */
 .side-toolbar button {
   inline-size: 45px;
-  block-size: 42px;
+  block-size: 45px;
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -313,7 +355,7 @@ button.icon {
 }
 .side-toolbar .tool-svg-words {
   inline-size: 36px;
-  block-size: 32px;
+  block-size: 36px;
   vertical-align: middle;
 }
 .side-toolbar .tool-typo {
@@ -1003,11 +1045,19 @@ button.icon {
   background: var(--panel);
   font-weight: 600;
 }
-.tab-panel:not([hidden]) {
+/* The panels share one cell: the hidden one still takes its room (invisible, out of reach of the keyboard and
+   screen readers), so the dialog keeps the same size when the tab changes. */
+.tab-panels {
+  display: grid;
+}
+.tab-panel {
+  grid-area: 1 / 1;
   display: grid;
   gap: 6px;
-  min-block-size: 360px;
   align-content: start;
+}
+.tab-panel[hidden] {
+  visibility: hidden;
 }
 .setting-grid {
   display: grid;
@@ -1033,15 +1083,10 @@ button.icon {
   font-family: var(--mono);
   inline-size: 20ch;
 }
-.project-settings .width-input {
-  inline-size: 9ch;
-}
-.project-settings .class-input[aria-invalid='true'],
-.project-settings .width-input[aria-invalid='true'] {
+.project-settings .class-input[aria-invalid='true'] {
   border-color: var(--error);
 }
-.color-row,
-.width-row {
+.color-row {
   display: flex;
   gap: 8px;
   align-items: center;

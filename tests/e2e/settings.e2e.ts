@@ -255,15 +255,23 @@ describe('Settings (E2E)', () => {
       expect(await text('[data-path="epub"]')).toBe(epub);
       expect(await page.$$eval('.scan-list li', (li) => li.map((l) => l.querySelector('.scan-path')!.textContent))).toEqual([pdf]);
       expect(await text('.scan-list li .scan-shown')).toBe('Shown');
+      // The scan to show is chosen in the PDF bar, not here.
+      expect(await page.$$('.project-settings-dialog [data-action="showScan"]')).toHaveLength(0);
       // Another menu command does not open a second dialog.
       await clickMenu(app, ['&Settings', '&Project settings…']);
       expect(await page.$$eval('dialog[open]', (d) => d.length)).toBe(1);
 
-      // The tabs: arrow keys move between them.
+      // The tabs: arrow keys move between them; the dialog keeps its size, and the hidden tab can't be reached.
+      const size = () => page.$eval('.project-settings-dialog', (d) => [(d as HTMLElement).offsetWidth, (d as HTMLElement).offsetHeight]);
+      const generalSize = await size();
       await page.focus('[role="tab"][data-tab="general"]');
       await page.keyboard.press('ArrowRight');
       expect(await page.getAttribute('[role="tab"][data-tab="markup"]', 'aria-selected')).toBe('true');
       expect(await page.isVisible('.scan-list')).toBe(false);
+      expect(await size()).toEqual(generalSize);
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => document.activeElement?.closest('[role="tabpanel"]')?.getAttribute('data-tab'))).toBe('markup');
+      await page.focus('[role="tab"][data-tab="markup"]');
       await page.keyboard.press('ArrowLeft');
       expect(await page.isVisible('.scan-list')).toBe(true);
 
@@ -278,6 +286,30 @@ describe('Settings (E2E)', () => {
       await page.waitForFunction(() => !document.querySelector('.scan-list'));
       await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => Array.isArray(x.pdfs) && x.pdfs.length === 0);
       expect(await page.$('.project-settings-dialog[open]')).not.toBeNull();
+      await closeProjectSettings(page);
+
+      // The cross at the top right, on the title's line, closes it too.
+      await openProjectSettings(app, page);
+      const corner = await page.$eval('.project-settings-dialog', (d) => {
+        const x = d.querySelector('[data-action="closeCorner"]')!.getBoundingClientRect();
+        const h = d.querySelector('h2')!.getBoundingClientRect();
+        const r = d.getBoundingClientRect();
+        return { offCentre: Math.abs(x.top + x.height / 2 - (h.top + h.height / 2)), right: r.right - x.right, label: d.querySelector('[data-action="closeCorner"]')!.getAttribute('aria-label') };
+      });
+      expect(corner.label).toBe('Close');
+      expect(corner.offCentre).toBeLessThan(1);
+      // 12 px inside the border.
+      expect(corner.right).toBeGreaterThanOrEqual(12);
+      expect(corner.right).toBeLessThan(14);
+      await page.click('[data-action="closeCorner"]');
+      await page.waitForSelector('.project-settings-dialog', { state: 'detached' });
+
+      // Ctrl+, opens it from the text pane too; pressed again while it is open, it opens no second one.
+      await page.click('.visual .block');
+      await page.keyboard.press('Control+Comma');
+      await page.waitForSelector('.project-settings-dialog[open]');
+      await page.keyboard.press('Control+Comma');
+      expect(await page.$$eval('dialog[open]', (d) => d.length)).toBe(1);
       await closeProjectSettings(page);
     } finally {
       await app.close();
@@ -342,7 +374,7 @@ describe('Settings (E2E)', () => {
     }
   });
 
-  test('text column: width and left edge typed in Project settings or dragged, each edge on its own; stored in the project', async () => {
+  test('text column: width and left edge dragged, each edge on its own; stored in the project; not in Project settings', async () => {
     const { app, page } = await launch();
     const projectFile = path.join(dir, 'project', 'project.json');
     type Box = { textWidth?: number | null; textLeft?: number | null };
@@ -389,26 +421,21 @@ describe('Settings (E2E)', () => {
       expect(initial.width).toBe(812);
       expect(Math.abs(initial.left - (initial.pane - initial.right))).toBeLessThanOrEqual(1);
 
+      // Project settings has no fields for them.
       await openProjectSettings(app, page);
-      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('812');
-      expect(await page.inputValue('[data-setting="textLeft"]')).toBe('');
-      expect(await page.isDisabled('[data-action="defaultWidth"]')).toBe(true);
-      expect(await page.isDisabled('[data-action="centreText"]')).toBe(true);
-      await page.fill('[data-setting="textWidth"]', '300');
+      expect(await page.$$('[data-setting="textWidth"], [data-setting="textLeft"]')).toHaveLength(0);
+      await closeProjectSettings(page);
+
+      // Stored settings apply at once; no left edge centres the text again.
+      const set = (patch: Box) => page.evaluate((p) => window.epw.setProjectSettings(p), patch);
+      await set({ textWidth: 300 });
       await stored((b) => b.textWidth === 300);
       await expect.poll(contentWidth).toBe(300);
-      // Out of the limits: not stored; the field shows the stored width again on blur.
-      await page.fill('[data-setting="textWidth"]', '20');
-      expect(await page.getAttribute('[data-setting="textWidth"]', 'aria-invalid')).toBe('true');
-      await page.click('[role="tab"][data-tab="general"]');
-      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('300');
-      // Where the text starts; empty centres it again.
-      await page.fill('[data-setting="textLeft"]', '100');
+      await set({ textLeft: 100 });
       await stored((b) => b.textLeft === 100);
       await expect.poll(column).toMatchObject({ left: 100, width: 300 });
-      await page.fill('[data-setting="textLeft"]', '');
+      await set({ textLeft: null });
       await stored((b) => b.textLeft === null);
-      await closeProjectSettings(page);
 
       // The width grows with the text scale (the lines break at the same words); the left edge doesn't move.
       await page.evaluate(() => window.epw.setViewSettings({ epubScale: 1.25 }));
@@ -439,19 +466,6 @@ describe('Settings (E2E)', () => {
       await page.dblclick('[data-edge-grip="right"]');
       await stored((b) => b.textLeft === null && b.textWidth === null);
       await expect.poll(column).toEqual(initial);
-
-      await openProjectSettings(app, page);
-      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('812');
-      await page.fill('[data-setting="textWidth"]', '420');
-      await page.fill('[data-setting="textLeft"]', '60');
-      await stored((b) => b.textWidth === 420 && b.textLeft === 60);
-      expect(await page.isDisabled('[data-action="defaultWidth"]')).toBe(false);
-      await page.click('[data-action="defaultWidth"]');
-      await page.click('[data-action="centreText"]');
-      await stored((b) => b.textWidth === null && b.textLeft === null);
-      await expect.poll(() => page.inputValue('[data-setting="textWidth"]')).toBe('812');
-      await expect.poll(() => page.inputValue('[data-setting="textLeft"]')).toBe('');
-      await closeProjectSettings(page);
 
       // Single-line mode doesn't use them: no grips.
       await page.evaluate(() => window.epw.setViewSettings({ layout: 'single' }));

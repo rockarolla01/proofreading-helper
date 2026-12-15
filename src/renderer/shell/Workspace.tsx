@@ -76,6 +76,8 @@ export function Workspace({
   const [visual, setVisual] = useState<VisualStatus | null>(null);
   const editor = useRef<VisualEditor | null>(null);
   const pdf = useRef<PdfController | null>(null);
+  /** The bar at the top of the window the PDF pane draws its toolbar in. */
+  const [pdfToolbarHost, setPdfToolbarHost] = useState<HTMLDivElement | null>(null);
   /** The book's scans; each has its own page map. The one shown is `scan`. */
   const [scans, setScans] = useState<PdfSource[]>(opened.pdfs);
   const [scanId, setScanId] = useState<string | null>(opened.currentPdfId);
@@ -487,7 +489,7 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  /** Settings → Project settings… (menu and toolbar). */
+  /** Settings → Project settings… (menu, toolbar and Ctrl+,). */
   const openSettings = () => {
     if (document.querySelector('dialog[open]')) return;
     rememberFocus();
@@ -497,6 +499,16 @@ export function Workspace({
   useLayoutEffect(() => {
     openSettingsRef.current = openSettings;
   });
+  // Ctrl+, in every pane; not while a dialog is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || matchShortcut(e) !== 'projectSettings') return;
+      e.preventDefault();
+      openSettingsRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   /** Edit → Remove misprint mark (menu and toolbar): in the text pane, with the project's misprint class. */
   const unmarkMisprint = () => editor.current?.unmarkMisprint(projectSettings.ocrCheck.className);
@@ -678,6 +690,8 @@ export function Workspace({
   return (
     <div className="workspace">
       <OcrCheckStyle settings={projectSettings.ocrCheck} />
+      {/* The PDF pane's toolbar, first; then the EPUB documents. */}
+      <div className="pdf-toolbar-host" ref={setPdfToolbarHost} />
       <DocumentBar documents={docs} index={index} unsaved={unsaved} onNavigate={onNavigate} />
       <div className="workspace-main">
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
@@ -693,6 +707,7 @@ export function Workspace({
             onSelectScan={selectScan}
             onViewStored={(id, v) => scanViews.current.set(id, v)}
             onNotice={notify}
+            toolbarHost={pdfToolbarHost}
           />
         </section>
         <section className="pane-body visual-pane" aria-label={i18n.t('pane.visual')}>
@@ -759,7 +774,6 @@ export function Workspace({
           settings={projectSettings}
           onAddScan={() => void addScan().catch((e: unknown) => logError('add scan', e))}
           onRemoveScan={(s) => void removeScan(s, false)}
-          onSelectScan={selectScan}
           onSettings={(patch) => void api.setProjectSettings(patch).catch((e: unknown) => logError('project settings', e))}
           onClose={() => {
             setSettingsOpen(false);
@@ -846,7 +860,10 @@ function DocumentBar({
     if (d) onNavigate(d.href);
   };
   return (
-    <div className="toolbar" role="toolbar">
+    <div className="toolbar epub-toolbar" role="toolbar" aria-label={i18n.t('toolbar.epub')}>
+      <span className="bar-prefix" aria-hidden="true">
+        {i18n.t('toolbar.epub')}
+      </span>
       <button type="button" className="icon" onClick={() => go(index - 1)} disabled={index <= 0} title={i18n.t('toolbar.previousDocument')} aria-label={i18n.t('toolbar.previousDocument')}>
         {GLYPH.previous}
       </button>

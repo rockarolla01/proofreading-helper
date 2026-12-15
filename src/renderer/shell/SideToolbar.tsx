@@ -1,7 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import type { MessageKey } from '../../shared/i18n/index.js';
 import type { ViewSettings, ViewToggle } from '../../shared/view.js';
-import { TOOL_GLYPH } from './api.js';
 import { useI18n } from './i18n.js';
 
 /** A command of the toolbar that isn't a view toggle. */
@@ -22,23 +21,62 @@ function SaveIcon() {
   );
 }
 
+/** Project settings: a gear of eight teeth, with its axle hole. */
+function SettingsIcon() {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M16.31 8.05L18.82 8.21L18.82 11.79L16.31 11.95L15.84 13.08L17.5 14.97L14.97 17.5L13.08 15.84L11.95 16.31L11.79 18.82L8.21 18.82L8.05 16.31L6.92 15.84L5.03 17.5L2.5 14.97L4.16 13.08L3.69 11.95L1.18 11.79L1.18 8.21L3.69 8.05L4.16 6.92L2.5 5.03L5.03 2.5L6.92 4.16L8.05 3.69L8.21 1.18L11.79 1.18L11.95 3.69L13.08 4.16L14.97 2.5L17.5 5.03L15.84 6.92Z" />
+      <circle cx="10" cy="10" r="2.75" />
+    </svg>
+  );
+}
+
+/**
+ * Line icons, drawn rather than typed: the font's arrows and pilcrow are hairlines next to the other icons. Strokes
+ * of 2 units on a 20-unit square, round at the ends.
+ */
+function LineIcon({ d, children }: { d?: string; children?: ReactNode }) {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {d && <path d={d} />}
+      {children}
+    </svg>
+  );
+}
+
+/** Undo: an arrow that turns back to the left. */
+const UndoIcon = () => <LineIcon d="M7 4.5L3.5 8L7 11.5M3.5 8h9a4.25 4.25 0 0 1 0 8.5H9" />;
+/** Redo: the same, to the right. */
+const RedoIcon = () => <LineIcon d="M13 4.5L16.5 8L13 11.5M16.5 8h-9a4.25 4.25 0 0 0 0 8.5H11" />;
+/** Single-line paragraphs: an arrow both ways along a line. */
+const SingleLineIcon = () => <LineIcon d="M2.5 10h15M6 6.5L2.5 10L6 13.5M14 6.5L17.5 10L14 13.5" />;
+/** PDF: follow the caret: an arrow up and down. */
+const FollowCaretIcon = () => <LineIcon d="M10 2.5v15M6.5 6L10 2.5L13.5 6M6.5 14L10 17.5L13.5 14" />;
+/** Show invisible characters: a pilcrow, its bowl filled. */
+const PilcrowIcon = () => (
+  <LineIcon d="M10 3.5v13M14 3.5v13M7.5 3.5h8">
+    <path d="M10 3.5H8a3.25 3.25 0 0 0 0 6.5h2z" fill="currentColor" />
+  </LineIcon>
+);
+
 /*
- * The errata icons are words, so they are drawn larger than the 1em icons: 36×32, at one user unit a pixel,
- * in the button's UI font. A typo (`tools.glyph.misprint`, *teh*) stands for a misprint throughout.
+ * The errata and misprint-mark icons are words, so they are drawn larger than the 1em icons: 36×36, at one user
+ * unit a pixel, in the button's UI font. In the errata icons a typo (`tools.glyph.misprint`, *teh*) stands for a
+ * misprint.
  */
 
-/** A remark at the bottom right of a word icon: a plus, two lines of a list, or a cross. */
+/** A remark at the bottom right of a word icon, hanging below the word: a plus, three lines of a list, or a cross. */
 const BADGE = {
-  add: 'M30.5 19v9M26 23.5h9',
-  list: 'M27 21h8M27 26h5',
-  remove: 'M28.5 22.5l6 6M34.5 22.5l-6 6',
+  add: 'M30.5 23v9M26 27.5h9',
+  list: 'M27 23.5h8M27 27.5h8M27 31.5h5',
+  remove: 'M28.5 26.5l6 6M34.5 26.5l-6 6',
 } as const;
 
 /** An erratum, with a remark at the corner: *teh* struck through in red, over *the*. */
 function ErratumIcon({ badge }: { badge: 'add' | 'list' }) {
   const i18n = useI18n();
   return (
-    <svg className="tool-svg-words" viewBox="0 0 36 32" aria-hidden="true" fontSize="14" fontWeight="600">
+    <svg className="tool-svg-words" viewBox="0 0 36 36" aria-hidden="true" fontSize="14" fontWeight="600">
       <text className="tool-typo" x="2" y="13">{i18n.t('tools.glyph.misprint')}</text>
       <path className="tool-strike" d="M1 8.5h23" />
       <text x="2" y="28" fill="currentColor">{i18n.t('tools.glyph.corrected')}</text>
@@ -47,13 +85,13 @@ function ErratumIcon({ badge }: { badge: 'add' | 'list' }) {
   );
 }
 
-/** Remove a misprint mark: *teh* on the light-red mark, crossed out at the corner. */
+/** Remove a misprint mark: *the* on the light-red mark (a word the EPUB marks as doubtful), crossed out at the corner. */
 function UnmarkMisprintIcon() {
   const i18n = useI18n();
   return (
-    <svg className="tool-svg-words" viewBox="0 0 36 32" aria-hidden="true" fontSize="15" fontWeight="600">
+    <svg className="tool-svg-words" viewBox="0 0 36 36" aria-hidden="true" fontSize="15" fontWeight="600">
       <rect className="tool-mark" x="0.5" y="3.5" width="26" height="18" rx="2" />
-      <text x="2.5" y="17.5" fill="currentColor">{i18n.t('tools.glyph.misprint')}</text>
+      <text x="2.5" y="17.5" fill="currentColor">{i18n.t('tools.glyph.corrected')}</text>
       <path className="tool-badge" d={BADGE.remove} />
     </svg>
   );
@@ -118,8 +156,8 @@ export function SideToolbar({
   return (
     <div className="side-toolbar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t('tools.label')}>
       {command('save', 'tools.save', <SaveIcon />, !canSave)}
-      {command('undo', 'tools.undo', TOOL_GLYPH.undo, !canUndo)}
-      {command('redo', 'tools.redo', TOOL_GLYPH.redo, !canRedo)}
+      {command('undo', 'tools.undo', <UndoIcon />, !canUndo)}
+      {command('redo', 'tools.redo', <RedoIcon />, !canRedo)}
       {gap}
       {command('italic', 'tools.italic', <span className="glyph-italic">{i18n.t('tools.glyph.italic')}</span>)}
       {command('bold', 'tools.bold', <span className="glyph-bold">{i18n.t('tools.glyph.bold')}</span>)}
@@ -128,15 +166,15 @@ export function SideToolbar({
       {command('addErratum', 'tools.addErratum', <ErratumIcon badge="add" />)}
       {command('errataList', 'tools.errataList', <ErratumIcon badge="list" />)}
       {gap}
-      {toggle('singleLine', 'tools.singleLine', TOOL_GLYPH.singleLine)}
-      {toggle('showInvisibles', 'tools.showInvisibles', TOOL_GLYPH.showInvisibles)}
+      {toggle('singleLine', 'tools.singleLine', <SingleLineIcon />)}
+      {toggle('showInvisibles', 'tools.showInvisibles', <PilcrowIcon />)}
       {toggle('blockLabels', 'tools.blockLabels', i18n.t('tools.glyph.blockLabels'))}
       {toggle('highlightWord', 'tools.highlightWord', <span className="glyph-word">{i18n.t('tools.glyph.highlightWord')}</span>)}
       {gap}
-      {toggle('followCaret', 'tools.followCaret', TOOL_GLYPH.followCaret)}
+      {toggle('followCaret', 'tools.followCaret', <FollowCaretIcon />)}
       {toggle('readingGuide', 'tools.readingGuide', <ReadingGuideIcon />)}
       <span className="side-toolbar-fill" />
-      {command('projectSettings', 'tools.projectSettings', TOOL_GLYPH.projectSettings)}
+      {command('projectSettings', 'tools.projectSettings', <SettingsIcon />)}
     </div>
   );
 }

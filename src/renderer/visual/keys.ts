@@ -32,6 +32,7 @@ export type Shortcut =
   | 'saveAll'
   | 'addErratum'
   | 'unmarkMisprint'
+  | 'projectSettings'
   | 'errataList';
 
 /** The shortcut letter or digit: `e.key` when it is Latin, else the physical key from `e.code`. */
@@ -80,6 +81,8 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
     case 'ArrowDown':
       return 'nextParagraph';
   }
+  // Ctrl+, : the physical key, so it works where the layout puts another letter there (Russian: б).
+  if (e.code === 'Comma' || k === ',') return 'projectSettings';
   if (e.code === 'Equal' || e.code === 'NumpadAdd' || k === '=' || k === '+') return 'scaleUp';
   if (e.code === 'Minus' || e.code === 'NumpadSubtract' || k === '-') return 'scaleDown';
   if (e.code === 'Digit0' || e.code === 'Numpad0') return 'scaleReset';

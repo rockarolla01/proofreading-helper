@@ -232,6 +232,8 @@ describe('shortcuts are layout-independent (§3.3, D12)', () => {
     expect(matchShortcut(key('Ы', 'KeyS', { shiftKey: true }))).toBe('saveAll');
     expect(matchShortcut(key('у', 'KeyE'))).toBe('addErratum');
     expect(matchShortcut(key('ь', 'KeyM'))).toBe('unmarkMisprint');
+    expect(matchShortcut(key(',', 'Comma'))).toBe('projectSettings');
+    expect(matchShortcut(key('б', 'Comma'))).toBe('projectSettings');
     expect(matchShortcut(key('E', 'KeyE', { shiftKey: true }))).toBe('errataList');
   });
 
