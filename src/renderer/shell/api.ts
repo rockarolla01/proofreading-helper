@@ -38,6 +38,5 @@ export const TOOL_GLYPH = {
   singleLine: '⟷',
   showInvisibles: '¶',
   followCaret: '⇕',
-  readingGuide: '▬',
   projectSettings: '⚙︎',
 } as const;

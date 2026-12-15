@@ -10,6 +10,19 @@ export type ToolCommand = 'save' | 'undo' | 'redo' | 'italic' | 'bold' | 'addErr
 /** The view settings the toolbar switches: the `ViewToggle`s, and the single-line layout. */
 export type ToolToggle = Exclude<ViewToggle, 'toolbar' | 'linkToSource' | 'linkToVisual'> | 'singleLine';
 
+/** The reading guide: two lines across a page, with a line of words between them. */
+function ReadingGuideIcon() {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true">
+      <line x1="1.5" y1="4" x2="18.5" y2="4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <line x1="1.5" y1="16" x2="18.5" y2="16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="2.5" y="8.75" width="4.5" height="2.5" rx="1" fill="currentColor" />
+      <rect x="8.5" y="8.75" width="3" height="2.5" rx="1" fill="currentColor" />
+      <rect x="13" y="8.75" width="4.5" height="2.5" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
 /**
  * The vertical toolbar at the right of the panes (View → Toolbar). Each button does what its menu item does.
  * A click doesn't take the focus: the editor that had it keeps its caret and selection, so Italic, Undo and
@@ -71,7 +84,7 @@ export function SideToolbar({
       {toggle('highlightWord', 'tools.highlightWord', <span className="glyph-word">{i18n.t('tools.glyph.highlightWord')}</span>)}
       {gap}
       {toggle('followCaret', 'tools.followCaret', TOOL_GLYPH.followCaret)}
-      {toggle('readingGuide', 'tools.readingGuide', TOOL_GLYPH.readingGuide)}
+      {toggle('readingGuide', 'tools.readingGuide', <ReadingGuideIcon />)}
       <span className="side-toolbar-fill" />
       {command('projectSettings', 'tools.projectSettings', TOOL_GLYPH.projectSettings)}
     </div>
