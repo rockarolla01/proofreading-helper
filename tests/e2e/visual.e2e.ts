@@ -397,6 +397,49 @@ describe('Phase 4 visual editor (E2E)', () => {
     expect(await saved()).toBe(base);
   });
 
+  test('the vertical toolbar: buttons act like their menu items and keep the focus; View → Toolbar hides it', async () => {
+    const base = await saved();
+    const tool = (action: string) => `.side-toolbar button[data-action="${action}"]`;
+    await page.waitForSelector('.side-toolbar');
+    expect(await page.isEnabled(tool('save'))).toBe(false);
+    await place('Dear dear Sir', 'Dear dear '.length, 'Dear dear Sir'.length);
+    await page.click(tool('italic'));
+    expect(await editorText()).toBe(base.replace('Dear dear Sir', 'Dear dear <i>Sir</i>'));
+    // The focus stayed in the text pane.
+    expect(await page.evaluate(() => document.activeElement?.closest('.visual') !== null)).toBe(true);
+    expect(await page.isEnabled(tool('undo'))).toBe(true);
+    await page.click(tool('undo'));
+    expect(await editorText()).toBe(base);
+    await page.click(tool('redo'));
+    await page.click(tool('undo'));
+    expect(await editorText()).toBe(base);
+
+    // A toggle shows its state and changes the view setting.
+    expect(await page.getAttribute(tool('showInvisibles'), 'aria-pressed')).toBe('false');
+    await page.click(tool('showInvisibles'));
+    await page.waitForSelector('.visual.show-invisibles');
+    expect(await page.getAttribute(tool('showInvisibles'), 'aria-pressed')).toBe('true');
+    await page.click(tool('showInvisibles'));
+    await page.waitForFunction(() => !document.querySelector('.visual')!.classList.contains('show-invisibles'));
+
+    // View → Toolbar (a checkbox) hides and shows it.
+    const toolbarItem = (click: boolean) =>
+      app.evaluate(({ Menu }, c) => {
+        const view = Menu.getApplicationMenu()!.items.find((i) => i.label === '&View')!;
+        const item = view.submenu!.items.find((i) => i.label === 'Tool&bar')!;
+        if (c) item.click();
+        return item.checked;
+      }, click);
+    const clickToolbarItem = () => toolbarItem(true);
+    expect(await toolbarItem(false)).toBe(true);
+    await clickToolbarItem();
+    await page.waitForSelector('.side-toolbar', { state: 'detached' });
+    expect(await toolbarItem(false)).toBe(false);
+    await clickToolbarItem();
+    await page.waitForSelector('.side-toolbar');
+    expect(await saved()).toBe(base);
+  });
+
   test('the whole session changed only the intended bytes', async () => {
     expect(await saved()).toBe(
       original

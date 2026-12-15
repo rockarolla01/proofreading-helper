@@ -132,6 +132,8 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
   ];
 
   const view: MenuItemConstructorOptions[] = [
+    check('toolbar', t.t('menu.view.toolbar')),
+    { type: 'separator' },
     { label: t.t('menu.view.singleLine'), type: 'checkbox', checked: m.view.layout === 'single', click: () => h.toggleLayout(), ...shown('CommandOrControl+L') },
     { label: t.t('menu.view.zoomIn'), click: () => h.scale(1), ...shown('CommandOrControl+=') },
     { label: t.t('menu.view.zoomOut'), click: () => h.scale(-1), ...shown('CommandOrControl+-') },

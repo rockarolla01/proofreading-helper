@@ -24,3 +24,18 @@ export const GLYPH = {
   zoomIn: '+',
   zoomOut: '−',
 } as const;
+
+/**
+ * Icons of the vertical toolbar; the ones made of letters are in the catalogs (`tools.glyph.*`). U+FE0E asks for the text form of symbols that also have an emoji form, so they
+ * are drawn in the toolbar's colour.
+ */
+export const TOOL_GLYPH = {
+  undo: '↶',
+  redo: '↷',
+  addErratum: '✎︎',
+  errataList: '▤',
+  singleLine: '⟷',
+  showInvisibles: '¶',
+  followCaret: '⇕',
+  projectSettings: '⚙︎',
+} as const;
