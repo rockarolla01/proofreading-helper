@@ -5,7 +5,7 @@ import { TOOL_GLYPH } from './api.js';
 import { useI18n } from './i18n.js';
 
 /** A command of the toolbar that isn't a view toggle. */
-export type ToolCommand = 'save' | 'undo' | 'redo' | 'italic' | 'bold' | 'addErratum' | 'errataList' | 'projectSettings';
+export type ToolCommand = 'save' | 'undo' | 'redo' | 'italic' | 'bold' | 'unmarkMisprint' | 'addErratum' | 'errataList' | 'projectSettings';
 
 /** The view settings the toolbar switches: the `ViewToggle`s, and the single-line layout. */
 export type ToolToggle = Exclude<ViewToggle, 'toolbar' | 'linkToSource' | 'linkToVisual'> | 'singleLine';
@@ -18,6 +18,17 @@ function SaveIcon() {
       <path d="M6 2.5v4.5h7v-4.5" />
       <rect x="10.25" y="3.75" width="1.5" height="2" fill="currentColor" stroke="none" />
       <rect x="5" y="10.5" width="10" height="7" rx="0.5" />
+    </svg>
+  );
+}
+
+/** Remove a misprint mark: a word in a dashed frame (the marking span), crossed out at the corner. */
+function UnmarkMisprintIcon() {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <rect x="1.5" y="4.5" width="14" height="9" rx="2" strokeDasharray="2.5 2" />
+      <rect x="4.5" y="8" width="8" height="2" rx="1" fill="currentColor" stroke="none" />
+      <path d="M13.5 13.5l5 5M18.5 13.5l-5 5" />
     </svg>
   );
 }
@@ -86,6 +97,7 @@ export function SideToolbar({
       {gap}
       {command('italic', 'tools.italic', <span className="glyph-italic">{i18n.t('tools.glyph.italic')}</span>)}
       {command('bold', 'tools.bold', <span className="glyph-bold">{i18n.t('tools.glyph.bold')}</span>)}
+      {command('unmarkMisprint', 'tools.unmarkMisprint', <UnmarkMisprintIcon />)}
       {gap}
       {command('addErratum', 'tools.addErratum', TOOL_GLYPH.addErratum)}
       {command('errataList', 'tools.errataList', TOOL_GLYPH.errataList)}

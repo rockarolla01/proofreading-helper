@@ -440,6 +440,53 @@ describe('Phase 4 visual editor (E2E)', () => {
     expect(await saved()).toBe(base);
   });
 
+  test('the toolbar and Edit menu remove a possible-misprint mark; Undo puts it back', async () => {
+    const base = await saved();
+    const tool = '.side-toolbar button[data-action="unmarkMisprint"]';
+    const marked = base.replace('Dear dear Sir', 'Dear dear <span class="ocrCheck">Sir</span>');
+    // The mark comes from the tool that made the EPUB; here it is typed in the source.
+    await page.evaluate(() => {
+      const view = document.querySelector<HTMLElement>('.source-editor')!.epwView!;
+      const text = view.state.sliceDoc();
+      const at = text.indexOf('Dear dear Sir') + 'Dear dear '.length;
+      view.dispatch({ changes: { from: at, to: at + 3, insert: '<span class="ocrCheck">Sir</span>' } });
+    });
+    await page.waitForSelector('.visual [data-classes~="ocrCheck"]');
+    expect(await saved()).toBe(marked);
+
+    await place('Sir', 1);
+    await page.click(tool);
+    expect(await editorText()).toBe(base);
+    await page.waitForSelector('.visual [data-classes~="ocrCheck"]', { state: 'detached' });
+    expect(await page.evaluate(() => document.activeElement?.closest('.visual') !== null)).toBe(true);
+    await page.click('.side-toolbar button[data-action="undo"]');
+    expect(await editorText()).toBe(marked);
+    await page.click('.side-toolbar button[data-action="redo"]');
+    expect(await editorText()).toBe(base);
+    await page.keyboard.press('Control+z');
+    expect(await editorText()).toBe(marked);
+    // Ctrl+M does the same.
+    await place('Sir', 1);
+    await page.keyboard.press('Control+m');
+    expect(await editorText()).toBe(base);
+    await page.keyboard.press('Control+z');
+    expect(await editorText()).toBe(marked);
+
+    // Edit → Remove misprint mark does the same; with nothing marked it says so.
+    await place('Sir', 1);
+    const menuItem = () =>
+      app.evaluate(({ Menu }) => {
+        const edit = Menu.getApplicationMenu()!.items.find((i) => i.label === '&Edit')!;
+        edit.submenu!.items.find((i) => i.label === 'Remove &misprint mark')!.click();
+      });
+    await menuItem();
+    await page.waitForFunction((b) => document.querySelector<HTMLElement>('.source-editor')!.epwView!.state.sliceDoc() === b, base);
+    await place('Dear dear', 1);
+    await page.click(tool);
+    expect(await notice()).toContain('No possible misprint');
+    expect(await saved()).toBe(base);
+  });
+
   test('the whole session changed only the intended bytes', async () => {
     expect(await saved()).toBe(
       original

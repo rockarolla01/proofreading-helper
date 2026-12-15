@@ -47,6 +47,7 @@ Keys in the text pane:
 |---|---|
 | Ctrl+Z / Ctrl+Y | Undo / redo (shared with the source pane) |
 | Ctrl+I / Ctrl+B | Italic / bold on the selection; with no selection, for the next text you type |
+| Ctrl+M | Remove the possible-misprint mark at the caret or in the selection |
 | Enter | Split the paragraph |
 | Backspace at the start / Delete at the end of a paragraph | Merge with the previous / next one (asks if attributes would be dropped) |
 | Backspace / Delete next to a marker | Select the marker; again to delete it (page anchors and `id` anchors only in the source) |
@@ -60,7 +61,7 @@ Keys in the text pane:
 Shortcuts work with any keyboard layout (Ctrl+Z is the same key with the Russian layout).
 
 The **vertical toolbar** at the right of the panes (*View → Toolbar*, shown by default) has the commands used most:
-Save, Undo, Redo; Italic, Bold; *Add to errata list*, *Errata list*; the switches *Single-line paragraphs*, *Show
+Save, Undo, Redo; Italic, Bold, *Remove the possible-misprint mark*; *Add to errata list*, *Errata list*; the switches *Single-line paragraphs*, *Show
 invisible characters*, *Show paragraph tags*, *Highlight the word at the caret*, the PDF's *Follow the caret* and
 *Reading guide*; and *Project settings* at the bottom. A pressed switch is on. Clicking a button leaves the caret
 and the selection where they were, so Italic or *Add to errata list* apply to what you selected.

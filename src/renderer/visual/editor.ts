@@ -16,6 +16,7 @@ import {
   type OpenDocument,
   type Projection,
   type Selection,
+  unwrapClass,
 } from '../../core/index.js';
 import type { MessageKey, Translator } from '../../shared/i18n/index.js';
 import type { ViewSettings } from '../../shared/view.js';
@@ -32,7 +33,7 @@ import { decoration, syncBlocks } from './render.js';
  * Imperative DOM, no framework (§2).
  */
 
-export type EditKind = 'type' | 'delete' | 'paste' | 'format' | 'split' | 'merge';
+export type EditKind = 'type' | 'delete' | 'paste' | 'format' | 'unmark' | 'split' | 'merge';
 
 /** The CSS highlight (`::highlight(caret-word)`) of the word at the caret. */
 const WORD_HIGHLIGHT = 'caret-word';
@@ -454,6 +455,20 @@ export class VisualEditor {
       case 'nextParagraph':
         return this.moveParagraph(c === 'nextParagraph' ? 1 : -1);
     }
+  }
+
+  /**
+   * Remove the mark of a possible misprint (elements with the project's class `className`) at the caret or in the
+   * selection. One step in the shared history, so Undo puts the mark back.
+   */
+  unmarkMisprint(className: string): void {
+    if (!this.editable) return;
+    const ctx = this.refresh();
+    const sel = ctx ? this.readSelection() : null;
+    if (!ctx || !sel) return;
+    this.setPending(null);
+    const noop = () => {};
+    this.result(ctx, unwrapClass(ctx, sel, className), 'unmark', noop, noop);
   }
 
   private moveParagraph(dir: 1 | -1): void {

@@ -27,6 +27,7 @@ const USER_EVENT: Record<EditKind, string> = {
   delete: 'delete',
   paste: 'input.paste',
   format: 'input.format',
+  unmark: 'input.unmark',
   split: 'input.split',
   merge: 'delete.merge',
 };

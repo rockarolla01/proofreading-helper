@@ -267,6 +267,8 @@ export type MenuCommand =
   | { type: 'redo' }
   | { type: 'italic' }
   | { type: 'bold' }
+  // Remove the mark of a possible misprint (the project's class) at the caret or in the selection.
+  | { type: 'unmarkMisprint' }
   | { type: 'previousParagraph' }
   | { type: 'nextParagraph' }
   // The errata list (§8.1).

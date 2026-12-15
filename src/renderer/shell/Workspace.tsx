@@ -498,6 +498,23 @@ export function Workspace({
     openSettingsRef.current = openSettings;
   });
 
+  /** Edit → Remove misprint mark (menu and toolbar): in the text pane, with the project's misprint class. */
+  const unmarkMisprint = () => editor.current?.unmarkMisprint(projectSettings.ocrCheck.className);
+  const unmarkMisprintRef = useRef(unmarkMisprint);
+  useLayoutEffect(() => {
+    unmarkMisprintRef.current = unmarkMisprint;
+  });
+  // Ctrl+M: in the text pane only (the editor ignores it when it hasn't the selection).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || matchShortcut(e) !== 'unmarkMisprint') return;
+      e.preventDefault();
+      if (!document.querySelector('dialog[open]')) unmarkMisprintRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Editing commands from the Edit and Go menus; PDF commands from the PDF menu.
   useEffect(
     () =>
@@ -507,6 +524,7 @@ export function Workspace({
         } else if (c.type === 'pdf') pdfActionRef.current(c.action);
         else if (c.type === 'selectScan') selectScanRef.current(c.id);
         else if (c.type === 'projectSettings') openSettingsRef.current();
+        else if (c.type === 'unmarkMisprint') unmarkMisprintRef.current();
       }),
     [],
   );
@@ -522,6 +540,9 @@ export function Workspace({
       case 'italic':
       case 'bold':
         editor.current?.command(c);
+        return;
+      case 'unmarkMisprint':
+        unmarkMisprint();
         return;
       case 'addErratum':
         addErratum(focusedPane());

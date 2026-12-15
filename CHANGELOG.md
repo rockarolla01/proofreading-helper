@@ -1,5 +1,17 @@
 # Changelog
 
+## Remove a possible-misprint mark (2026-12-15)
+
+- **Edit → Remove misprint mark** and a toolbar button (after Bold; a word in a dashed frame, crossed out) remove the
+  mark the tool that made the EPUB put around a dubious word, with the class set in *Project settings → Markup*
+  (`ocrCheck` by default). With the caret in or next to a marked word, that mark goes; with a selection, every mark the
+  selection touches, also across paragraphs. A bare `<span class="ocrCheck">` is unwrapped (the word stays); any other
+  element only loses the class (`<i class="ocrCheck">` stays italic). The selection stays where it was.
+- Shortcut: **Ctrl+M** (in the text pane; any keyboard layout).
+- It is **one undo step**: Undo (Ctrl+Z, menu or toolbar) puts the mark back, Redo removes it again.
+- Nothing marked at the caret or in the selection: the status bar says so and nothing changes.
+- **Tests**: 7 new unit tests (core `unwrapClass`), 1 new E2E test (toolbar, Ctrl+M, Undo / Redo, Edit menu, nothing marked).
+
 ## Vertical toolbar (2026-12-15)
 
 - A **toolbar at the right of the panes**, top to bottom: Save, Undo, Redo | Italic, Bold | Add to errata list, Errata
