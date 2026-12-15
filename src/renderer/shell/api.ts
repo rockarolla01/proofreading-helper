@@ -30,7 +30,6 @@ export const GLYPH = {
  * are drawn in the toolbar's colour.
  */
 export const TOOL_GLYPH = {
-  save: '⤓',
   undo: '↶',
   redo: '↷',
   addErratum: '✎︎',

@@ -10,6 +10,18 @@ export type ToolCommand = 'save' | 'undo' | 'redo' | 'italic' | 'bold' | 'addErr
 /** The view settings the toolbar switches: the `ViewToggle`s, and the single-line layout. */
 export type ToolToggle = Exclude<ViewToggle, 'toolbar' | 'linkToSource' | 'linkToVisual'> | 'singleLine';
 
+/** Save: a floppy disk, with its shutter and label. */
+function SaveIcon() {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M3.5 2.5h10.5l3.5 3.5v10.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
+      <path d="M6 2.5v4.5h7v-4.5" />
+      <rect x="10.25" y="3.75" width="1.5" height="2" fill="currentColor" stroke="none" />
+      <rect x="5" y="10.5" width="10" height="7" rx="0.5" />
+    </svg>
+  );
+}
+
 /** The reading guide: two lines across a page, with a line of words between them. */
 function ReadingGuideIcon() {
   return (
@@ -68,7 +80,7 @@ export function SideToolbar({
 
   return (
     <div className="side-toolbar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t('tools.label')}>
-      {command('save', 'tools.save', TOOL_GLYPH.save, !canSave)}
+      {command('save', 'tools.save', <SaveIcon />, !canSave)}
       {command('undo', 'tools.undo', TOOL_GLYPH.undo, !canUndo)}
       {command('redo', 'tools.redo', TOOL_GLYPH.redo, !canRedo)}
       {gap}
