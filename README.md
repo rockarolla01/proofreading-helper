@@ -1,5 +1,7 @@
 # EPUB Proofreading Workbench
 
+**#vibeCoded**
+
 A Windows desktop tool for proofreading an OCR-produced EPUB against its scanned PDF. Design:
 [`ARCHITECTURE.md`](ARCHITECTURE.md); phases: [`PLAN.md`](PLAN.md); changes: [`CHANGELOG.md`](CHANGELOG.md).
 
