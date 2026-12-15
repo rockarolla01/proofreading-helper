@@ -32,8 +32,6 @@ export const GLYPH = {
 export const TOOL_GLYPH = {
   undo: '↶',
   redo: '↷',
-  addErratum: '✎︎',
-  errataList: '▤',
   singleLine: '⟷',
   showInvisibles: '¶',
   followCaret: '⇕',

@@ -226,6 +226,8 @@ export const en = {
   'tools.glyph.bold': 'B',
   'tools.glyph.blockLabels': '⟨p⟩',
   'tools.glyph.highlightWord': 'ab',
+  'tools.glyph.misprint': 'teh',
+  'tools.glyph.corrected': 'the',
   'documentList.entry': '{title} — {file}',
   'documentList.nonLinear': '{entry} (outside the reading order)',
   'documentList.unsaved': '*{entry}',
