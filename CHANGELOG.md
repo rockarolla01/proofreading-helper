@@ -10,7 +10,7 @@
   caret stays put, so pressing the key again takes the formatting off.
 - At the very start or end of a word or of formatted text, or between words, the key still sets how the next typed
   text is formatted, as before.
-- Over the text pane the mouse pointer is a larger, thick black I-beam with a white outline instead of the system's
+- Over the text pane and the source pane the mouse pointer is a larger, thick black I-beam with a white outline instead of the system's
   thin one, so it can be seen over text.
 - **Tests**: unit tests for removing italic and bold at the caret (also italic inside bold) and for formatting the
   word at the caret (hyphens, apostrophes, a partly italic word, the edge of a word).
