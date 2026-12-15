@@ -33,22 +33,23 @@ function SettingsIcon() {
 }
 
 /*
- * The errata icons are words, so they are drawn larger than the 1em icons: 36×32, at one user unit a pixel,
- * in the button's UI font. A typo (`tools.glyph.misprint`, *teh*) stands for a misprint throughout.
+ * The errata and misprint-mark icons are words, so they are drawn larger than the 1em icons: 36×36, at one user
+ * unit a pixel, in the button's UI font. In the errata icons a typo (`tools.glyph.misprint`, *teh*) stands for a
+ * misprint.
  */
 
-/** A remark at the bottom right of a word icon: a plus, two lines of a list, or a cross. */
+/** A remark at the bottom right of a word icon, hanging below the word: a plus, three lines of a list, or a cross. */
 const BADGE = {
-  add: 'M30.5 19v9M26 23.5h9',
-  list: 'M27 21h8M27 26h5',
-  remove: 'M28.5 22.5l6 6M34.5 22.5l-6 6',
+  add: 'M30.5 23v9M26 27.5h9',
+  list: 'M27 23.5h8M27 27.5h8M27 31.5h5',
+  remove: 'M28.5 26.5l6 6M34.5 26.5l-6 6',
 } as const;
 
 /** An erratum, with a remark at the corner: *teh* struck through in red, over *the*. */
 function ErratumIcon({ badge }: { badge: 'add' | 'list' }) {
   const i18n = useI18n();
   return (
-    <svg className="tool-svg-words" viewBox="0 0 36 32" aria-hidden="true" fontSize="14" fontWeight="600">
+    <svg className="tool-svg-words" viewBox="0 0 36 36" aria-hidden="true" fontSize="14" fontWeight="600">
       <text className="tool-typo" x="2" y="13">{i18n.t('tools.glyph.misprint')}</text>
       <path className="tool-strike" d="M1 8.5h23" />
       <text x="2" y="28" fill="currentColor">{i18n.t('tools.glyph.corrected')}</text>
@@ -57,13 +58,13 @@ function ErratumIcon({ badge }: { badge: 'add' | 'list' }) {
   );
 }
 
-/** Remove a misprint mark: *teh* on the light-red mark, crossed out at the corner. */
+/** Remove a misprint mark: *the* on the light-red mark (a word the EPUB marks as doubtful), crossed out at the corner. */
 function UnmarkMisprintIcon() {
   const i18n = useI18n();
   return (
-    <svg className="tool-svg-words" viewBox="0 0 36 32" aria-hidden="true" fontSize="15" fontWeight="600">
+    <svg className="tool-svg-words" viewBox="0 0 36 36" aria-hidden="true" fontSize="15" fontWeight="600">
       <rect className="tool-mark" x="0.5" y="3.5" width="26" height="18" rx="2" />
-      <text x="2.5" y="17.5" fill="currentColor">{i18n.t('tools.glyph.misprint')}</text>
+      <text x="2.5" y="17.5" fill="currentColor">{i18n.t('tools.glyph.corrected')}</text>
       <path className="tool-badge" d={BADGE.remove} />
     </svg>
   );

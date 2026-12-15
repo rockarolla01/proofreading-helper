@@ -8,6 +8,9 @@
   are still set by dragging the edges of the text in the text pane, and double-clicking an edge resets it.
 - The **Project settings** toolbar button is a drawn gear instead of the ⚙ character.
 - The vertical toolbar's buttons are **square**: 45 × 45 px (they were 45 × 42).
+- The word icons (Remove misprint mark, Add to errata list, Errata list) are square too (36 × 36), and their corner
+  remark (×, +, list) hangs below the word instead of beside it. The list remark has three lines, and Remove misprint
+  mark shows *the* on the mark instead of *teh*.
 - **Tests**: the text-column E2E test sets the width through the API and checks the fields are gone from the dialog.
 
 ## Remove a possible-misprint mark (2026-12-15)
