@@ -2,6 +2,7 @@ import type { ChangeSpec } from '../types.js';
 import { inlinePath } from '../projection/project.js';
 import type { Block, Unit } from '../projection/types.js';
 import { resolvePosition, type LogicalPosition } from '../position/position.js';
+import { wordAround } from '../projection/word.js';
 import { isAllXmlWhitespace, isXmlWhitespace, type XElement, type XNode } from '../xhtml/tree.js';
 import {
   DEFAULT_NEW_TAGS,
@@ -70,6 +71,23 @@ export function unmarkAround(ctx: EditContext, pos: LogicalPosition, mark: Mark)
   const res = toggleFormatRange(ctx, block, idx[0]!, idx[idx.length - 1]! + 1, mark);
   if (res.kind !== 'change') return res;
   return { ...res, caret: positionIn(ctx, block, offset) };
+}
+
+/**
+ * Ctrl+I / Ctrl+B with a collapsed caret strictly inside a word (word characters on both sides, §7.1 rule 6):
+ * format that word, as if it were selected, keeping the caret where it is. `null` when the caret is not inside
+ * a word. Called after `unmarkAround`, so a caret inside the mark removes it first.
+ */
+export function formatWordAround(ctx: EditContext, pos: LogicalPosition, mark: Mark, tags: NewTags = DEFAULT_NEW_TAGS): EditResult | null {
+  const r = resolvePosition(ctx.projection, pos);
+  if (!r) return null;
+  const w = wordAround(r.block, r.offset);
+  if (!w) return null;
+  const ro = requireEditable(r.block);
+  if (ro) return ro;
+  const res = toggleFormatRange(ctx, r.block, w.start, w.end, mark, tags);
+  if (res.kind !== 'change') return res;
+  return { ...res, caret: positionIn(ctx, r.block, r.offset) };
 }
 
 /** Toggle a mark on display range [a, b) of a block. The display text does not change. */

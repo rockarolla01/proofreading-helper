@@ -35,6 +35,12 @@ function expand(block: Block, i: number): WordSpan | null {
   return { block, start, end };
 }
 
+/** The word a caret at display offset `offset` is strictly inside of (word characters on both sides), or null. */
+export function wordAround(block: Block, offset: number): WordSpan | null {
+  if (offset <= 0 || !isWordChar(block.units, offset - 1) || !isWordChar(block.units, offset)) return null;
+  return expand(block, offset);
+}
+
 /**
  * The word at a source offset (the caret of either pane, as a source offset): inside one of its characters
  * (`&amp;`) or at an edge, also next to a tag (`<i>|word`); the word on the right first, then the one on the

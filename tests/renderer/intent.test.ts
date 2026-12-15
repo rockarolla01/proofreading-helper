@@ -158,6 +158,36 @@ describe('pending marks (§7.1 rule 6)', () => {
     expect(body(t)).toBe('<p><b>one two three</b></p>');
   });
 
+  test('Ctrl+I / Ctrl+B with the caret inside a word formats that word', () => {
+    let t = input(start('<p>the ship Beagle sailed</p>', 'the ship Bea'), { type: 'toggle', mark: 'italic' });
+    expect(body(t)).toBe('<p>the ship <i>Beagle</i> sailed</p>');
+    expect(t.pending).toBeNull();
+    // The caret stayed put, now inside the italic: pressing it again takes the italic away.
+    t = input(t, { type: 'toggle', mark: 'italic' });
+    expect(body(t)).toBe('<p>the ship Beagle sailed</p>');
+    t = input(t, { type: 'toggle', mark: 'bold' }, false, { italic: 'i', bold: 'strong' });
+    expect(body(t)).toBe('<p>the ship <strong>Beagle</strong> sailed</p>');
+  });
+
+  test('a word ends at a hyphen; apostrophes are part of it', () => {
+    let t = input(start('<p>a well-known fact</p>', 'a well-kn'), { type: 'toggle', mark: 'italic' });
+    expect(body(t)).toBe('<p>a well-<i>known</i> fact</p>');
+    t = input(start("<p>we don't know</p>", 'we do'), { type: 'toggle', mark: 'bold' });
+    expect(body(t)).toBe("<p>we <b>don't</b> know</p>");
+  });
+
+  test('a partly italic word: its plain parts become italic too', () => {
+    const t = input(start('<p>un<i>believ</i>able</p>', 'u'), { type: 'toggle', mark: 'italic' });
+    expect(body(t)).toBe('<p><i>un</i><i>believ</i><i>able</i></p>');
+  });
+
+  test('at the edge of a word the next text is formatted, as before', () => {
+    let t = input(start('<p>plain text</p>', 'plain '), { type: 'toggle', mark: 'italic' });
+    expect(t.pending?.marks).toEqual({ italic: true });
+    t = type(t, 'x');
+    expect(body(t)).toBe('<p>plain <i>x</i>text</p>');
+  });
+
   test('pressing it twice cancels it; a caret move drops it', () => {
     let t = input(start('<p>plain text</p>', 'plain'), { type: 'toggle', mark: 'bold' });
     t = input(t, { type: 'toggle', mark: 'bold' });
