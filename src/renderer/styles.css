@@ -548,6 +548,14 @@ button.icon {
   font: calc(17px * var(--epub-scale, 1)) / 1.55 var(--serif);
   outline: none;
   caret-color: var(--ink);
+  /*
+   * The system I-beam is a hair-thin line, hard to find over text: a larger, thick black one with a white outline,
+   * visible on any background. Hot spot in the middle; the system one if the image cannot be used.
+   */
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='32' viewBox='0 0 20 32'%3E%3Cpath d='M4 3h12M4 29h12M10 3v26' fill='none' stroke='white' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M4 3h12M4 29h12M10 3v26' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E")
+      10 16,
+    text;
 }
 /* The text pane: the scroller and the grips on the column's edges, which stay put while the text scrolls. */
 .visual-frame {

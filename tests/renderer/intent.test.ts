@@ -134,11 +134,28 @@ describe('pending marks (§7.1 rule 6)', () => {
     expect(body(t)).toBe('<p>plain<i>ly</i> text</p>');
   });
 
-  test('Ctrl+I inside italic: the next text is not italic', () => {
+  test('Ctrl+I at the end of italic: the next text is not italic', () => {
     let t = input(start('<p><i>italic</i> text</p>', 'italic'), { type: 'toggle', mark: 'italic' });
     expect(t.pending?.marks).toEqual({ italic: false });
     t = type(t, 'x');
     expect(body(t)).toBe('<p><i>italic</i>x text</p>');
+  });
+
+  test('Ctrl+I / Ctrl+B with the caret inside italic / bold removes that markup', () => {
+    let t = input(start('<p>a <i>very good</i> <strong>day</strong></p>', 'a ve'), { type: 'toggle', mark: 'italic' });
+    expect(body(t)).toBe('<p>a very good <strong>day</strong></p>');
+    expect(t.pending).toBeNull();
+    t = moveTo(t, 'good d');
+    t = input(t, { type: 'toggle', mark: 'bold' });
+    expect(body(t)).toBe('<p>a very good day</p>');
+    // The caret stayed put: text typed next goes there, unformatted.
+    t = type(t, 'x');
+    expect(body(t)).toBe('<p>a very good dxay</p>');
+  });
+
+  test('inside italic within a bold: only the italic goes', () => {
+    const t = input(start('<p><b>one <i>two</i> three</b></p>', 'one t'), { type: 'toggle', mark: 'italic' });
+    expect(body(t)).toBe('<p><b>one two three</b></p>');
   });
 
   test('pressing it twice cancels it; a caret move drops it', () => {
