@@ -151,7 +151,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
     { label: t.t('menu.settings.autosave'), type: 'checkbox', checked: m.settings.autosave, click: () => h.setSettings({ autosave: !m.settings.autosave }) },
     { type: 'separator' },
     // The project's own settings are in a dialog.
-    { label: t.t('menu.settings.project'), enabled: p, click: () => h.command({ type: 'projectSettings' }) },
+    { label: t.t('menu.settings.project'), enabled: p, click: () => h.command({ type: 'projectSettings' }), ...shown('CommandOrControl+,') },
     { type: 'separator' },
     { label: t.t('menu.settings.language'), submenu: languages },
   ];

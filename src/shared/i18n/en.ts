@@ -169,7 +169,6 @@ export const en = {
   'projectSettings.scans': 'Scanned PDFs',
   'projectSettings.noScans': 'This project has no scans.',
   'projectSettings.shown': 'Shown',
-  'projectSettings.show': 'Show',
   'projectSettings.remove': 'Remove…',
   'projectSettings.removeNamed': 'Remove {name}…',
   'projectSettings.addScan': 'Add scan…',
@@ -212,7 +211,7 @@ export const en = {
   'tools.highlightWord': 'Highlight the word at the caret',
   'tools.followCaret': 'PDF: follow the caret',
   'tools.readingGuide': 'PDF: reading guide',
-  'tools.projectSettings': 'Project settings',
+  'tools.projectSettings': 'Project settings (Ctrl+,)',
   // Button faces made of letters (Russian Word uses Ж / К).
   'tools.glyph.italic': 'I',
   'tools.glyph.bold': 'B',

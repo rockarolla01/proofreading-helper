@@ -489,7 +489,7 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  /** Settings → Project settings… (menu and toolbar). */
+  /** Settings → Project settings… (menu, toolbar and Ctrl+,). */
   const openSettings = () => {
     if (document.querySelector('dialog[open]')) return;
     rememberFocus();
@@ -499,6 +499,16 @@ export function Workspace({
   useLayoutEffect(() => {
     openSettingsRef.current = openSettings;
   });
+  // Ctrl+, in every pane; not while a dialog is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || matchShortcut(e) !== 'projectSettings') return;
+      e.preventDefault();
+      openSettingsRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   /** Edit → Remove misprint mark (menu and toolbar): in the text pane, with the project's misprint class. */
   const unmarkMisprint = () => editor.current?.unmarkMisprint(projectSettings.ocrCheck.className);
@@ -764,7 +774,6 @@ export function Workspace({
           settings={projectSettings}
           onAddScan={() => void addScan().catch((e: unknown) => logError('add scan', e))}
           onRemoveScan={(s) => void removeScan(s, false)}
-          onSelectScan={selectScan}
           onSettings={(patch) => void api.setProjectSettings(patch).catch((e: unknown) => logError('project settings', e))}
           onClose={() => {
             setSettingsOpen(false);

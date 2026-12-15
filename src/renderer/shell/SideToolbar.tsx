@@ -1,7 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import type { MessageKey } from '../../shared/i18n/index.js';
 import type { ViewSettings, ViewToggle } from '../../shared/view.js';
-import { TOOL_GLYPH } from './api.js';
 import { useI18n } from './i18n.js';
 
 /** A command of the toolbar that isn't a view toggle. */
@@ -31,6 +30,34 @@ function SettingsIcon() {
     </svg>
   );
 }
+
+/**
+ * Line icons, drawn rather than typed: the font's arrows and pilcrow are hairlines next to the other icons. Strokes
+ * of 2 units on a 20-unit square, round at the ends.
+ */
+function LineIcon({ d, children }: { d?: string; children?: ReactNode }) {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {d && <path d={d} />}
+      {children}
+    </svg>
+  );
+}
+
+/** Undo: an arrow that turns back to the left. */
+const UndoIcon = () => <LineIcon d="M7 4.5L3.5 8L7 11.5M3.5 8h9a4.25 4.25 0 0 1 0 8.5H9" />;
+/** Redo: the same, to the right. */
+const RedoIcon = () => <LineIcon d="M13 4.5L16.5 8L13 11.5M16.5 8h-9a4.25 4.25 0 0 0 0 8.5H11" />;
+/** Single-line paragraphs: an arrow both ways along a line. */
+const SingleLineIcon = () => <LineIcon d="M2.5 10h15M6 6.5L2.5 10L6 13.5M14 6.5L17.5 10L14 13.5" />;
+/** PDF: follow the caret: an arrow up and down. */
+const FollowCaretIcon = () => <LineIcon d="M10 2.5v15M6.5 6L10 2.5L13.5 6M6.5 14L10 17.5L13.5 14" />;
+/** Show invisible characters: a pilcrow, its bowl filled. */
+const PilcrowIcon = () => (
+  <LineIcon d="M10 3.5v13M14 3.5v13M7.5 3.5h8">
+    <path d="M10 3.5H8a3.25 3.25 0 0 0 0 6.5h2z" fill="currentColor" />
+  </LineIcon>
+);
 
 /*
  * The errata and misprint-mark icons are words, so they are drawn larger than the 1em icons: 36×36, at one user
@@ -129,8 +156,8 @@ export function SideToolbar({
   return (
     <div className="side-toolbar" role="toolbar" aria-orientation="vertical" aria-label={i18n.t('tools.label')}>
       {command('save', 'tools.save', <SaveIcon />, !canSave)}
-      {command('undo', 'tools.undo', TOOL_GLYPH.undo, !canUndo)}
-      {command('redo', 'tools.redo', TOOL_GLYPH.redo, !canRedo)}
+      {command('undo', 'tools.undo', <UndoIcon />, !canUndo)}
+      {command('redo', 'tools.redo', <RedoIcon />, !canRedo)}
       {gap}
       {command('italic', 'tools.italic', <span className="glyph-italic">{i18n.t('tools.glyph.italic')}</span>)}
       {command('bold', 'tools.bold', <span className="glyph-bold">{i18n.t('tools.glyph.bold')}</span>)}
@@ -139,12 +166,12 @@ export function SideToolbar({
       {command('addErratum', 'tools.addErratum', <ErratumIcon badge="add" />)}
       {command('errataList', 'tools.errataList', <ErratumIcon badge="list" />)}
       {gap}
-      {toggle('singleLine', 'tools.singleLine', TOOL_GLYPH.singleLine)}
-      {toggle('showInvisibles', 'tools.showInvisibles', TOOL_GLYPH.showInvisibles)}
+      {toggle('singleLine', 'tools.singleLine', <SingleLineIcon />)}
+      {toggle('showInvisibles', 'tools.showInvisibles', <PilcrowIcon />)}
       {toggle('blockLabels', 'tools.blockLabels', i18n.t('tools.glyph.blockLabels'))}
       {toggle('highlightWord', 'tools.highlightWord', <span className="glyph-word">{i18n.t('tools.glyph.highlightWord')}</span>)}
       {gap}
-      {toggle('followCaret', 'tools.followCaret', TOOL_GLYPH.followCaret)}
+      {toggle('followCaret', 'tools.followCaret', <FollowCaretIcon />)}
       {toggle('readingGuide', 'tools.readingGuide', <ReadingGuideIcon />)}
       <span className="side-toolbar-fill" />
       {command('projectSettings', 'tools.projectSettings', <SettingsIcon />)}

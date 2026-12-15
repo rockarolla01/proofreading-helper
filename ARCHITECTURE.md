@@ -587,8 +587,8 @@ caret is kept by logical position.
 - **Text column** (multi-line mode, per project): by default 812 px of text at any scale, centred. A project can set
   the width in px at 100 % scale; it is multiplied by the display scale, so the lines break at the same words at any
   scale and can be matched to the scan once. It is a maximum: a narrower pane still wraps at its own width. It can
-  also set where the text starts (px from the pane's left, not scaled); the column is then no longer centred. Set in
-  *Project settings → General*, or by dragging the column's edges: grips outside the editable root, each edge on its
+  also set where the text starts (px from the pane's left, not scaled); the column is then no longer centred. Set by
+  dragging the column's edges: grips outside the editable root, each edge on its
   own (the other stays put; `text-box.ts`), stored when the drag ends. A double-click on the left edge centres the
   column, on the right edge gives the default width.
 - **Position kept on mode/scale change**: capture the caret's logical position and the current block's viewport-relative

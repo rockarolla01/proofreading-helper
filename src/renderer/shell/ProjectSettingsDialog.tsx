@@ -23,7 +23,6 @@ export function ProjectSettingsDialog({
   settings,
   onAddScan,
   onRemoveScan,
-  onSelectScan,
   onSettings,
   onClose,
 }: {
@@ -33,7 +32,6 @@ export function ProjectSettingsDialog({
   settings: ProjectSettings;
   onAddScan: () => void;
   onRemoveScan: (s: PdfSource) => void;
-  onSelectScan: (id: string) => void;
   onSettings: (patch: ProjectSettingsPatch) => void;
   onClose: () => void;
 }) {
@@ -130,13 +128,8 @@ export function ProjectSettingsDialog({
                     {s.path}
                   </span>
                 </span>
-                {shown ? (
-                  <span className="scan-shown">{i18n.t('projectSettings.shown')}</span>
-                ) : (
-                  <button type="button" data-action="showScan" onClick={() => onSelectScan(s.id)}>
-                    {i18n.t('projectSettings.show')}
-                  </button>
-                )}
+                {/* The scan to show is chosen in the PDF bar; here the shown one is only named. */}
+                {shown && <span className="scan-shown">{i18n.t('projectSettings.shown')}</span>}
                 <button type="button" data-action="removeScan" aria-label={i18n.t('projectSettings.removeNamed', { name })} onClick={() => setRemoving(s)}>
                   {i18n.t('projectSettings.remove')}
                 </button>
@@ -216,7 +209,14 @@ export function ProjectSettingsDialog({
       }}
     >
       <div className="project-settings">
-        <h2 id={`${ids}-title`}>{i18n.t('projectSettings.title')}</h2>
+        <div className="dialog-title-row">
+          <h2 id={`${ids}-title`}>{i18n.t('projectSettings.title')}</h2>
+          <button type="button" className="dialog-close" data-action="closeCorner" title={i18n.t('projectSettings.close')} aria-label={i18n.t('projectSettings.close')} onClick={onClose}>
+            <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <path d="M2 2l8 8M10 2l-8 8" />
+            </svg>
+          </button>
+        </div>
         <div className="tabs" role="tablist" onKeyDown={onTabKey}>
           {TABS.map((t) => (
             <button
@@ -238,8 +238,11 @@ export function ProjectSettingsDialog({
             </button>
           ))}
         </div>
-        {panel('general', general)}
-        {panel('markup', markup)}
+        {/* Both panels take the same place, so the dialog has the taller one's size on either tab. */}
+        <div className="tab-panels">
+          {panel('general', general)}
+          {panel('markup', markup)}
+        </div>
 
         <div className="buttons">
           <button type="button" ref={close} className="primary" onClick={onClose}>

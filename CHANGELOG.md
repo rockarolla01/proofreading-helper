@@ -11,7 +11,13 @@
 - The word icons (Remove misprint mark, Add to errata list, Errata list) are square too (36 × 36), and their corner
   remark (×, +, list) hangs below the word instead of beside it. The list remark has three lines, and Remove misprint
   mark shows *the* on the mark instead of *teh*.
-- **Tests**: the text-column E2E test sets the width through the API and checks the fields are gone from the dialog.
+- *Project settings* is a fixed size: both tabs take the taller one's height, so nothing moves when the tab changes.
+  It has a **×** at the top right, on the title's line, that closes it. Its list of scans has no *Show* button any
+  more (the scan is chosen in the PDF bar); the shown one is still marked *Shown*.
+- **Ctrl+,** opens *Project settings* (any keyboard layout: the physical key), as in most applications.
+- Undo, Redo, *Single-line paragraphs*, *Show invisible characters* and *PDF: follow the caret* are drawn icons with
+  heavier lines instead of the font's thin arrows and pilcrow.
+- **Tests**: the text-column E2E test sets the width through the API and checks the fields are gone from the dialog; the dialog's size on both tabs, the × and Ctrl+, are checked too.
 
 ## Remove a possible-misprint mark (2026-12-15)
 

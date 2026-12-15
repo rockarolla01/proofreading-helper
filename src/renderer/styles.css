@@ -170,6 +170,39 @@ button.icon {
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.25);
 }
+/* A dialog's title, with a cross at the right that closes it as its Close button does. The cross is centred on the
+   title's line and sits 12 px from the dialog's right edge (half the padding). */
+.dialog-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+.dialog .dialog-title-row h2 {
+  margin: 0;
+}
+.dialog .dialog-close {
+  flex: none;
+  margin-block: -6px;
+  margin-inline-end: -12px;
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.dialog .dialog-close:hover {
+  border-color: var(--line);
+  color: var(--ink);
+}
+.dialog .dialog-close svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
 .dialog h2 {
   margin-block: 0 16px;
   font-size: 17px;
@@ -1012,11 +1045,19 @@ button.icon {
   background: var(--panel);
   font-weight: 600;
 }
-.tab-panel:not([hidden]) {
+/* The panels share one cell: the hidden one still takes its room (invisible, out of reach of the keyboard and
+   screen readers), so the dialog keeps the same size when the tab changes. */
+.tab-panels {
+  display: grid;
+}
+.tab-panel {
+  grid-area: 1 / 1;
   display: grid;
   gap: 6px;
-  min-block-size: 360px;
   align-content: start;
+}
+.tab-panel[hidden] {
+  visibility: hidden;
 }
 .setting-grid {
   display: grid;

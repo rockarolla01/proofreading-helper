@@ -255,15 +255,23 @@ describe('Settings (E2E)', () => {
       expect(await text('[data-path="epub"]')).toBe(epub);
       expect(await page.$$eval('.scan-list li', (li) => li.map((l) => l.querySelector('.scan-path')!.textContent))).toEqual([pdf]);
       expect(await text('.scan-list li .scan-shown')).toBe('Shown');
+      // The scan to show is chosen in the PDF bar, not here.
+      expect(await page.$$('.project-settings-dialog [data-action="showScan"]')).toHaveLength(0);
       // Another menu command does not open a second dialog.
       await clickMenu(app, ['&Settings', '&Project settings…']);
       expect(await page.$$eval('dialog[open]', (d) => d.length)).toBe(1);
 
-      // The tabs: arrow keys move between them.
+      // The tabs: arrow keys move between them; the dialog keeps its size, and the hidden tab can't be reached.
+      const size = () => page.$eval('.project-settings-dialog', (d) => [(d as HTMLElement).offsetWidth, (d as HTMLElement).offsetHeight]);
+      const generalSize = await size();
       await page.focus('[role="tab"][data-tab="general"]');
       await page.keyboard.press('ArrowRight');
       expect(await page.getAttribute('[role="tab"][data-tab="markup"]', 'aria-selected')).toBe('true');
       expect(await page.isVisible('.scan-list')).toBe(false);
+      expect(await size()).toEqual(generalSize);
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => document.activeElement?.closest('[role="tabpanel"]')?.getAttribute('data-tab'))).toBe('markup');
+      await page.focus('[role="tab"][data-tab="markup"]');
       await page.keyboard.press('ArrowLeft');
       expect(await page.isVisible('.scan-list')).toBe(true);
 
@@ -278,6 +286,30 @@ describe('Settings (E2E)', () => {
       await page.waitForFunction(() => !document.querySelector('.scan-list'));
       await readJsonEventually(path.join(dir, 'project', 'project.json'), (x) => Array.isArray(x.pdfs) && x.pdfs.length === 0);
       expect(await page.$('.project-settings-dialog[open]')).not.toBeNull();
+      await closeProjectSettings(page);
+
+      // The cross at the top right, on the title's line, closes it too.
+      await openProjectSettings(app, page);
+      const corner = await page.$eval('.project-settings-dialog', (d) => {
+        const x = d.querySelector('[data-action="closeCorner"]')!.getBoundingClientRect();
+        const h = d.querySelector('h2')!.getBoundingClientRect();
+        const r = d.getBoundingClientRect();
+        return { offCentre: Math.abs(x.top + x.height / 2 - (h.top + h.height / 2)), right: r.right - x.right, label: d.querySelector('[data-action="closeCorner"]')!.getAttribute('aria-label') };
+      });
+      expect(corner.label).toBe('Close');
+      expect(corner.offCentre).toBeLessThan(1);
+      // 12 px inside the border.
+      expect(corner.right).toBeGreaterThanOrEqual(12);
+      expect(corner.right).toBeLessThan(14);
+      await page.click('[data-action="closeCorner"]');
+      await page.waitForSelector('.project-settings-dialog', { state: 'detached' });
+
+      // Ctrl+, opens it from the text pane too; pressed again while it is open, it opens no second one.
+      await page.click('.visual .block');
+      await page.keyboard.press('Control+Comma');
+      await page.waitForSelector('.project-settings-dialog[open]');
+      await page.keyboard.press('Control+Comma');
+      expect(await page.$$eval('dialog[open]', (d) => d.length)).toBe(1);
       await closeProjectSettings(page);
     } finally {
       await app.close();
