@@ -462,7 +462,12 @@ When the caret has several candidate source offsets (§5.4):
 5. **Start of block** (no left run): insert at the start of the first text run, inside its elements, except that rule 3
    still applies to links.
 6. **Pending format**: Ctrl+I / Ctrl+B with a collapsed caret toggles a pending mark. The next insertion is wrapped
-   in (or split out of) `<i>`/`<b>`. The pending mark is cleared when the caret moves.
+   in (or split out of) `<i>`/`<b>`. The pending mark is cleared when the caret moves. Exception: with the caret
+   strictly inside an italic / bold element (marked text on both sides), the key removes that element instead, as if it
+   were selected whole (a nested mark or an element with an `id` is refused as for a selection). Otherwise, with the
+   caret strictly inside a word (word characters on both sides, as for the word at the caret, §8: apostrophes join,
+   hyphens split), the key formats that word as if it were selected. Only at the edges of words and formatting does
+   the pending mark apply, so typing can continue in or out of the formatting. The caret stays where it was.
 
 **Rule 2a — no invisible whitespace from typing** (Phase 4, D24). Displayed spaces collapse whitespace runs (§5.3),
 so typing next to a space could write whitespace nobody can see, and the next letters would land after it:

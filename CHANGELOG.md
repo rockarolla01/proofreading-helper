@@ -1,5 +1,20 @@
 # Changelog
 
+## Italic / bold for the word or formatting at the caret; a visible mouse pointer (2026-12-15)
+
+- **Italic** / **Bold** (toolbar buttons, Edit menu, Ctrl+I / Ctrl+B) with the caret **inside** italic or bold text,
+  with no selection, now remove that formatting: the whole `<i>`/`<em>` or `<b>`/`<strong>` around the caret is
+  unwrapped and the caret stays where it was. One undo step.
+- With the caret **in the middle of a plain word**, they make that one word italic / bold (with the element chosen in
+  *Project settings*). Apostrophes belong to the word (`don't`), hyphens split it (`well-known` is two words). The
+  caret stays put, so pressing the key again takes the formatting off.
+- At the very start or end of a word or of formatted text, or between words, the key still sets how the next typed
+  text is formatted, as before.
+- Over the text pane and the source pane the mouse pointer is a larger, thick black I-beam with a white outline instead of the system's
+  thin one, so it can be seen over text.
+- **Tests**: unit tests for removing italic and bold at the caret (also italic inside bold) and for formatting the
+  word at the caret (hyphens, apostrophes, a partly italic word, the edge of a word).
+
 ## UI tweaks: bars, settings, toolbar icons (2026-12-15)
 
 - The two bars at the top are swapped: the **PDF** bar (scan list, pages, zoom, Caret's page…) comes first, the

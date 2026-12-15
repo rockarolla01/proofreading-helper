@@ -12,6 +12,8 @@ import {
   resolvePosition,
   splitBlock,
   toggleFormat,
+  unmarkAround,
+  formatWordAround,
   type Block,
   type EditContext,
   type EditResult,
@@ -147,6 +149,12 @@ export function plan(ctx: EditContext, sel: Selection, intent: Intent, pendingIn
       return { kind: 'edit', result: splitBlock(ctx, sel), pending: null };
     case 'toggle': {
       if (!collapsed(sel)) return { kind: 'edit', result: toggleFormat(ctx, sel, intent.mark, tags), pending: null };
+      // Inside italic / bold: take the markup away (the whole element around the caret).
+      const unmark = unmarkAround(ctx, sel.head, intent.mark);
+      if (unmark) return { kind: 'edit', result: unmark, pending: null };
+      // Inside a word: format the whole word.
+      const word = formatWordAround(ctx, sel.head, intent.mark, tags);
+      if (word) return { kind: 'edit', result: word, pending: null };
       const base: Pending = pending ?? { at: sel.head, marks: {}, space: false };
       const marks = { ...base.marks };
       if (marks[intent.mark] === undefined) marks[intent.mark] = !markedAt(ctx, sel.head, intent.mark);
