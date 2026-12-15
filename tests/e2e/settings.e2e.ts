@@ -342,7 +342,7 @@ describe('Settings (E2E)', () => {
     }
   });
 
-  test('text column: width and left edge typed in Project settings or dragged, each edge on its own; stored in the project', async () => {
+  test('text column: width and left edge dragged, each edge on its own; stored in the project; not in Project settings', async () => {
     const { app, page } = await launch();
     const projectFile = path.join(dir, 'project', 'project.json');
     type Box = { textWidth?: number | null; textLeft?: number | null };
@@ -389,26 +389,21 @@ describe('Settings (E2E)', () => {
       expect(initial.width).toBe(812);
       expect(Math.abs(initial.left - (initial.pane - initial.right))).toBeLessThanOrEqual(1);
 
+      // Project settings has no fields for them.
       await openProjectSettings(app, page);
-      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('812');
-      expect(await page.inputValue('[data-setting="textLeft"]')).toBe('');
-      expect(await page.isDisabled('[data-action="defaultWidth"]')).toBe(true);
-      expect(await page.isDisabled('[data-action="centreText"]')).toBe(true);
-      await page.fill('[data-setting="textWidth"]', '300');
+      expect(await page.$$('[data-setting="textWidth"], [data-setting="textLeft"]')).toHaveLength(0);
+      await closeProjectSettings(page);
+
+      // Stored settings apply at once; no left edge centres the text again.
+      const set = (patch: Box) => page.evaluate((p) => window.epw.setProjectSettings(p), patch);
+      await set({ textWidth: 300 });
       await stored((b) => b.textWidth === 300);
       await expect.poll(contentWidth).toBe(300);
-      // Out of the limits: not stored; the field shows the stored width again on blur.
-      await page.fill('[data-setting="textWidth"]', '20');
-      expect(await page.getAttribute('[data-setting="textWidth"]', 'aria-invalid')).toBe('true');
-      await page.click('[role="tab"][data-tab="general"]');
-      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('300');
-      // Where the text starts; empty centres it again.
-      await page.fill('[data-setting="textLeft"]', '100');
+      await set({ textLeft: 100 });
       await stored((b) => b.textLeft === 100);
       await expect.poll(column).toMatchObject({ left: 100, width: 300 });
-      await page.fill('[data-setting="textLeft"]', '');
+      await set({ textLeft: null });
       await stored((b) => b.textLeft === null);
-      await closeProjectSettings(page);
 
       // The width grows with the text scale (the lines break at the same words); the left edge doesn't move.
       await page.evaluate(() => window.epw.setViewSettings({ epubScale: 1.25 }));
@@ -439,19 +434,6 @@ describe('Settings (E2E)', () => {
       await page.dblclick('[data-edge-grip="right"]');
       await stored((b) => b.textLeft === null && b.textWidth === null);
       await expect.poll(column).toEqual(initial);
-
-      await openProjectSettings(app, page);
-      expect(await page.inputValue('[data-setting="textWidth"]')).toBe('812');
-      await page.fill('[data-setting="textWidth"]', '420');
-      await page.fill('[data-setting="textLeft"]', '60');
-      await stored((b) => b.textWidth === 420 && b.textLeft === 60);
-      expect(await page.isDisabled('[data-action="defaultWidth"]')).toBe(false);
-      await page.click('[data-action="defaultWidth"]');
-      await page.click('[data-action="centreText"]');
-      await stored((b) => b.textWidth === null && b.textLeft === null);
-      await expect.poll(() => page.inputValue('[data-setting="textWidth"]')).toBe('812');
-      await expect.poll(() => page.inputValue('[data-setting="textLeft"]')).toBe('');
-      await closeProjectSettings(page);
 
       // Single-line mode doesn't use them: no grips.
       await page.evaluate(() => window.epw.setViewSettings({ layout: 'single' }));

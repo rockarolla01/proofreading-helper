@@ -405,8 +405,8 @@ them. The folder holds:
     settings: {                                                         // Settings → Project settings…
       newTags: { italic: 'i' | 'em', bold: 'b' | 'strong' },              // Markup tab
       ocrCheck: { enabled: boolean, className: string, color: '#rrggbb' },  // misprint highlight; on, 'ocrCheck', '#ffc8d2'
-      textWidth: number | null,  // General tab: paragraph width, px at 100 % scale (200–4000); null = 812 px at any scale (§8)
-      textLeft: number | null,   // General tab: where the text starts, px from the pane's left (not scaled); null = centred
+      textWidth: number | null,  // dragged in the text pane: paragraph width, px at 100 % scale (200–4000); null = 812 px at any scale (§8)
+      textLeft: number | null,   // dragged in the text pane: where the text starts, px from the pane's left (not scaled); null = centred
     },
     epubView: { position: LogicalPosition, scrollTopFraction },
     bookmarks: Bookmark[],

@@ -1,5 +1,15 @@
 # Changelog
 
+## UI tweaks: bars, settings, toolbar icons (2026-12-15)
+
+- The two bars at the top are swapped: the **PDF** bar (scan list, pages, zoom, Caret's page…) comes first, the
+  **EPUB** bar (document list) second. Each starts with its name, *PDF* or *EPUB*.
+- *Project settings → General* no longer has the **Text pane** section (paragraph width, where the text starts). Both
+  are still set by dragging the edges of the text in the text pane, and double-clicking an edge resets it.
+- The **Project settings** toolbar button is a drawn gear instead of the ⚙ character.
+- The vertical toolbar's buttons are **square**: 45 × 45 px (they were 45 × 42).
+- **Tests**: the text-column E2E test sets the width through the API and checks the fields are gone from the dialog.
+
 ## Remove a possible-misprint mark (2026-12-15)
 
 - **Edit → Remove misprint mark** and a toolbar button (after Bold; a word in a dashed frame, crossed out) remove the

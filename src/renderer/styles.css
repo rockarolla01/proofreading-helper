@@ -237,6 +237,14 @@ button.icon {
   border-radius: 4px;
   background: #fff;
 }
+/* "PDF" and "EPUB" at the start of the two bars at the top; as wide as each other, so what follows lines up. */
+.bar-prefix {
+  flex: none;
+  min-inline-size: 4.5ch;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
 .toolbar .position {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -267,9 +275,10 @@ button.icon {
   border-inline-start: 1px solid var(--line);
   background: var(--panel);
 }
+/* Square buttons, at the larger of the two sizes they had. */
 .side-toolbar button {
   inline-size: 45px;
-  block-size: 42px;
+  block-size: 45px;
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -1033,15 +1042,10 @@ button.icon {
   font-family: var(--mono);
   inline-size: 20ch;
 }
-.project-settings .width-input {
-  inline-size: 9ch;
-}
-.project-settings .class-input[aria-invalid='true'],
-.project-settings .width-input[aria-invalid='true'] {
+.project-settings .class-input[aria-invalid='true'] {
   border-color: var(--error);
 }
-.color-row,
-.width-row {
+.color-row {
   display: flex;
   gap: 8px;
   align-items: center;

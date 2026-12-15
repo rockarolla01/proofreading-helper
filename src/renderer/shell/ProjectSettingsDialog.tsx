@@ -1,37 +1,18 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { NewTags } from '../../core/index.js';
 import type { OpenedProject, PdfSource } from '../../shared/ipc.js';
-import {
-  BOLD_TAGS,
-  clampTextLeft,
-  clampTextWidth,
-  DEFAULT_OCR_CHECK,
-  DEFAULT_TEXT_WIDTH,
-  isClassName,
-  ITALIC_TAGS,
-  MAX_TEXT_LEFT,
-  MAX_TEXT_WIDTH,
-  MIN_TEXT_WIDTH,
-  type ProjectSettings,
-  type ProjectSettingsPatch,
-} from '../../shared/settings.js';
+import { BOLD_TAGS, DEFAULT_OCR_CHECK, isClassName, ITALIC_TAGS, type ProjectSettings, type ProjectSettingsPatch } from '../../shared/settings.js';
 import { scanName } from '../pdf/PdfPane.js';
 import { RemoveScanDialog } from '../pdf/RemoveScanDialog.js';
 import { useI18n } from './i18n.js';
 
 const TABS = ['general', 'markup'] as const;
-
-/** A paragraph width as typed: whole pixels within the limits. */
-const isWidth = (v: string) => isWhole(v, MIN_TEXT_WIDTH, MAX_TEXT_WIDTH);
-/** Where the text starts, as typed: whole pixels within the limits, or empty (centred). */
-const isLeft = (v: string) => v.trim() === '' || isWhole(v, 0, MAX_TEXT_LEFT);
-const isWhole = (v: string, min: number, max: number) => v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max;
 type Tab = (typeof TABS)[number];
 
 /**
  * Settings → Project settings…, in two tabs:
- * - General: the project's name and files (the project file, the working EPUB folder, the scans), the paragraph
- *   width and left edge of the text pane;
+ * - General: the project's name and files (the project file, the working EPUB folder, the scans); the text
+ *   column's width and left edge are not here: they are dragged in the text pane;
  * - Markup: the elements Ctrl+I / Ctrl+B insert, and the highlight of possible misprints.
  * Changes apply at once; the dialog only closes.
  */
@@ -67,14 +48,6 @@ export function ProjectSettingsDialog({
   /** The class name as typed; stored only while it is a valid class name. */
   const [className, setClassName] = useState(settings.ocrCheck.className);
   const classValid = isClassName(className);
-  /** The paragraph width as typed, while the field is edited; stored while it is a number within the limits. */
-  const [widthDraft, setWidthDraft] = useState<string | null>(null);
-  const width = widthDraft ?? String(settings.textWidth ?? DEFAULT_TEXT_WIDTH);
-  const widthValid = isWidth(width);
-  /** The same for where the text starts; empty is centred. */
-  const [leftDraft, setLeftDraft] = useState<string | null>(null);
-  const left = leftDraft ?? (settings.textLeft === null ? '' : String(settings.textLeft));
-  const leftValid = isLeft(left);
 
   useEffect(() => {
     const d = dialog.current;
@@ -178,63 +151,6 @@ export function ProjectSettingsDialog({
         </button>
       </div>
 
-      <h3>{i18n.t('projectSettings.textPane')}</h3>
-      <div className="setting-grid">
-        <label htmlFor={`${ids}-text-width`}>{i18n.t('projectSettings.textWidth')}</label>
-        <span className="width-row">
-          <input
-            id={`${ids}-text-width`}
-            type="number"
-            data-setting="textWidth"
-            className="width-input"
-            min={MIN_TEXT_WIDTH}
-            max={MAX_TEXT_WIDTH}
-            step={10}
-            value={width}
-            aria-invalid={!widthValid}
-            aria-describedby={`${ids}-text-width-hint`}
-            onChange={(e) => {
-              setWidthDraft(e.target.value);
-              if (isWidth(e.target.value)) onSettings({ textWidth: clampTextWidth(Number(e.target.value)) });
-            }}
-            // A width out of the limits is not kept: the field shows the stored one again.
-            onBlur={() => setWidthDraft(null)}
-          />
-          <span>{i18n.t('projectSettings.textWidthUnit')}</span>
-          <button type="button" data-action="defaultWidth" disabled={settings.textWidth === null} onClick={() => onSettings({ textWidth: null })}>
-            {i18n.t('projectSettings.textWidthDefault', { width: DEFAULT_TEXT_WIDTH })}
-          </button>
-        </span>
-        <label htmlFor={`${ids}-text-left`}>{i18n.t('projectSettings.textLeft')}</label>
-        <span className="width-row">
-          <input
-            id={`${ids}-text-left`}
-            type="number"
-            data-setting="textLeft"
-            className="width-input"
-            min={0}
-            max={MAX_TEXT_LEFT}
-            step={10}
-            value={left}
-            placeholder={i18n.t('projectSettings.textLeftPlaceholder')}
-            aria-invalid={!leftValid}
-            aria-describedby={`${ids}-text-width-hint`}
-            onChange={(e) => {
-              const v = e.target.value;
-              setLeftDraft(v);
-              if (isLeft(v)) onSettings({ textLeft: v.trim() === '' ? null : clampTextLeft(Number(v)) });
-            }}
-            onBlur={() => setLeftDraft(null)}
-          />
-          <span>{i18n.t('projectSettings.textLeftUnit')}</span>
-          <button type="button" data-action="centreText" disabled={settings.textLeft === null} onClick={() => onSettings({ textLeft: null })}>
-            {i18n.t('projectSettings.textCentre')}
-          </button>
-        </span>
-      </div>
-      <p className="hint" id={`${ids}-text-width-hint`}>
-        {i18n.t('projectSettings.textWidthHint')}
-      </p>
     </>
   );
 

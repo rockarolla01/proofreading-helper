@@ -22,6 +22,16 @@ function SaveIcon() {
   );
 }
 
+/** Project settings: a gear of eight teeth, with its axle hole. */
+function SettingsIcon() {
+  return (
+    <svg className="tool-svg" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M16.31 8.05L18.82 8.21L18.82 11.79L16.31 11.95L15.84 13.08L17.5 14.97L14.97 17.5L13.08 15.84L11.95 16.31L11.79 18.82L8.21 18.82L8.05 16.31L6.92 15.84L5.03 17.5L2.5 14.97L4.16 13.08L3.69 11.95L1.18 11.79L1.18 8.21L3.69 8.05L4.16 6.92L2.5 5.03L5.03 2.5L6.92 4.16L8.05 3.69L8.21 1.18L11.79 1.18L11.95 3.69L13.08 4.16L14.97 2.5L17.5 5.03L15.84 6.92Z" />
+      <circle cx="10" cy="10" r="2.75" />
+    </svg>
+  );
+}
+
 /*
  * The errata icons are words, so they are drawn larger than the 1em icons: 36×32, at one user unit a pixel,
  * in the button's UI font. A typo (`tools.glyph.misprint`, *teh*) stands for a misprint throughout.
@@ -136,7 +146,7 @@ export function SideToolbar({
       {toggle('followCaret', 'tools.followCaret', TOOL_GLYPH.followCaret)}
       {toggle('readingGuide', 'tools.readingGuide', <ReadingGuideIcon />)}
       <span className="side-toolbar-fill" />
-      {command('projectSettings', 'tools.projectSettings', TOOL_GLYPH.projectSettings)}
+      {command('projectSettings', 'tools.projectSettings', <SettingsIcon />)}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { adjustStep, READING_GUIDE_AT, type PdfAction, type PdfView } from '../../shared/pdf.js';
 import type { PdfSource } from '../../shared/ipc.js';
 import type { ViewSettings } from '../../shared/view.js';
@@ -29,7 +30,8 @@ type Load = { state: 'none' } | { state: 'loading' } | { state: 'open' } | { sta
 export const scanName = (s: PdfSource): string => s.path.split(/[\\/]/).pop() || s.path;
 
 /**
- * The top pane (ARCHITECTURE §9): a toolbar and the viewer of the scan chosen in it. React only hosts the scroll
+ * The top pane (ARCHITECTURE §9): a toolbar and the viewer of the scan chosen in it. The toolbar is drawn in
+ * `toolbarHost`, the first bar at the top of the window, above the EPUB one. React only hosts the scroll
  * container; the viewer draws imperatively. Actions that need the text caret (Ctrl+J, Calibrate, the page map) and
  * adding or removing a scan go to the workspace.
  */
@@ -44,6 +46,7 @@ export function PdfPane({
   onSelectScan,
   onViewStored,
   onNotice,
+  toolbarHost,
 }: {
   projectId: string;
   /** The project's scans, and the one shown (`null`: there is none). */
@@ -59,6 +62,8 @@ export function PdfPane({
   /** A scan's view was stored, so the workspace can open it there again. */
   onViewStored: (pdfId: string, view: PdfView) => void;
   onNotice: (text: string) => void;
+  /** Where the toolbar goes; until it exists, the toolbar is not shown. */
+  toolbarHost: HTMLElement | null;
 }) {
   const i18n = useI18n();
   const scroller = useRef<PdfRoot>(null);
@@ -205,9 +210,11 @@ export function PdfPane({
   };
   const guide = view.readingGuide && open && status ? Math.max(2, Math.round(view.pdfStep * status.pageHeight)) : 0;
 
-  return (
-    <div className="pdf-pane-inner">
+  const toolbar = (
       <div className="toolbar pdf-toolbar" role="toolbar" aria-label={i18n.t('pdf.toolbar')}>
+        <span className="bar-prefix" aria-hidden="true">
+          {i18n.t('pdf.toolbar')}
+        </span>
         {scans.length > 0 && (
           <select className="pdf-scan-select" value={pdfId ?? ''} onChange={(e) => onSelectScan(e.target.value)} aria-label={i18n.t('pdf.scan')}>
             {scans.map((s) => (
@@ -283,6 +290,11 @@ export function PdfPane({
           {i18n.t('pdf.pageMap')}
         </button>
       </div>
+  );
+
+  return (
+    <div className="pdf-pane-inner">
+      {toolbarHost && createPortal(toolbar, toolbarHost)}
       <div className="pdf-view">
         <div className="pdf-scroll" ref={scroller} hidden={load.state === 'error' || load.state === 'none'} />
         {guide > 0 && <div className="pdf-guide" style={{ top: `${READING_GUIDE_AT * 100}%`, height: `${guide}px` }} />}
