@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { redoDepth, undoDepth } from '@codemirror/commands';
 import { Transaction } from '@codemirror/state';
 import {
   calibrate,
@@ -37,6 +38,7 @@ import { ConflictDialog } from './ConflictDialog.js';
 import { errorText, useI18n } from './i18n.js';
 import { PaneLayout } from './PaneLayout.js';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog.js';
+import { SideToolbar, type ToolCommand, type ToolToggle } from './SideToolbar.js';
 
 type Load = { href: string; error?: AppError };
 
@@ -485,6 +487,17 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  /** Settings → Project settings… (menu and toolbar). */
+  const openSettings = () => {
+    if (document.querySelector('dialog[open]')) return;
+    rememberFocus();
+    setSettingsOpen(true);
+  };
+  const openSettingsRef = useRef(openSettings);
+  useLayoutEffect(() => {
+    openSettingsRef.current = openSettings;
+  });
+
   // Editing commands from the Edit and Go menus; PDF commands from the PDF menu.
   useEffect(
     () =>
@@ -493,13 +506,36 @@ export function Workspace({
           editor.current?.command(c.type);
         } else if (c.type === 'pdf') pdfActionRef.current(c.action);
         else if (c.type === 'selectScan') selectScanRef.current(c.id);
-        else if (c.type === 'projectSettings' && !document.querySelector('dialog[open]')) {
-          rememberFocus();
-          setSettingsOpen(true);
-        }
+        else if (c.type === 'projectSettings') openSettingsRef.current();
       }),
     [],
   );
+
+  /** A button of the vertical toolbar: the same as its menu item. */
+  const runTool = (c: ToolCommand) => {
+    switch (c) {
+      case 'save':
+        void session.save(href);
+        return;
+      case 'undo':
+      case 'redo':
+      case 'italic':
+      case 'bold':
+        editor.current?.command(c);
+        return;
+      case 'addErratum':
+        addErratum(focusedPane());
+        return;
+      case 'errataList':
+        openErrata();
+        return;
+      case 'projectSettings':
+        openSettings();
+    }
+  };
+  const toggleTool = (t: ToolToggle) => {
+    void api.setViewSettings(t === 'singleLine' ? { layout: view.layout === 'single' ? 'multi' : 'single' } : { [t]: !view[t] });
+  };
 
   // View shortcuts work in every pane (layout-independent, §3.3); main stores the setting and updates the menu.
   const viewRef = useRef(view);
@@ -622,6 +658,7 @@ export function Workspace({
     <div className="workspace">
       <OcrCheckStyle settings={projectSettings.ocrCheck} />
       <DocumentBar documents={docs} index={index} unsaved={unsaved} onNavigate={onNavigate} />
+      <div className="workspace-main">
       <PaneLayout sizes={paneSizes} onCommit={onPaneSizes}>
         <section className="pane-body pdf-pane" aria-label={i18n.t('pane.pdf')}>
           <PdfPane
@@ -670,6 +707,17 @@ export function Workspace({
           ))}
         </section>
       </PaneLayout>
+      {view.toolbar && (
+        <SideToolbar
+          view={view}
+          canSave={doc !== undefined && isDirty(doc)}
+          canUndo={doc !== undefined && undoDepth(doc.state) > 0}
+          canRedo={doc !== undefined && redoDepth(doc.state) > 0}
+          onCommand={runTool}
+          onToggle={toggleTool}
+        />
+      )}
+      </div>
       <StatusBar href={href} doc={doc} visual={doc ? visual : null} view={view} notice={notice?.href === href ? notice.text : null} />
       {conflict && <ConflictDialog document={documentName(docs, href)} onChoose={resolve} />}
       {removing && (

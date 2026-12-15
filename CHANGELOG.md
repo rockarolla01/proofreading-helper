@@ -1,5 +1,18 @@
 # Changelog
 
+## Vertical toolbar (2026-12-15)
+
+- A **toolbar at the right of the panes**, top to bottom: Save, Undo, Redo | Italic, Bold | Add to errata list, Errata
+  list | Single-line paragraphs, Show invisible characters, Show paragraph tags, Highlight the word at the caret | PDF:
+  follow the caret, PDF: reading guide | (at the bottom) Project settings. Each button does what its menu item does;
+  its tooltip names the key. The switches show their state (pressed = on). Save is enabled when the document has
+  unsaved changes, Undo / Redo when there is something to undo or redo.
+- A click doesn't take the focus from the editor, so the caret and selection stay and the command applies to the pane
+  you were working in.
+- Button faces made of letters are translated (Russian: К / Ж for italic / bold, as in Russian Word).
+- **View → Toolbar** shows or hides it (global, `view.toolbar` in `app-state.json`, on by default).
+- **Tests**: 1 new E2E test (Italic, Undo / Redo keep the focus; a switch's state; View → Toolbar hides and shows it).
+
 ## Text column of the text pane: width and position (2026-12-14)
 
 - In multi-line mode the text pane's paragraphs had a fixed width, which could be narrower than a printed line at the

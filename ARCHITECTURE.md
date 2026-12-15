@@ -150,7 +150,8 @@ src/
     ipc            typed IPC handlers (single shared interface in src/shared/ipc.ts)
   preload/         contextBridge exposing the typed IPC API (contextIsolation on, nodeIntegration off)
   renderer/
-    shell/         layout, splitters, toolbars, status bar, dialogs (React)
+    shell/         layout, splitters, toolbars, status bar, dialogs (React); SideToolbar.tsx (the vertical
+                   toolbar at the right: menu commands and view switches; a click keeps the editor's focus)
     pdf/           PDF viewer (imperative, canvas): viewer.ts (pdf.js, rendering, zoom, pan), layout.ts (pure
                    geometry: view state ↔ scroll, fit, tiles; unit-tested), cache.ts (LRU memory budget),
                    PdfPane.tsx (toolbar, reading guide), anchors.ts (the page anchor of a caret)
@@ -383,7 +384,7 @@ reports an external change instead of overwriting it.
 `%APPDATA%\EpubProofreader\`:
 - `app-state.json` (schema version 2): window bounds and maximized state, splitter sizes (global, = the preferred
   layout), `lastProject` and `recentProjects` (project folders, most recent first, at most 10), UI language (§4.1), global view settings `view: { epubScale, sourceScale, layout: 'multi' | 'single',
-  showInvisibles, blockLabels, linkToSource, linkToVisual, highlightWord, pdfStep, readingGuide, followCaret }`
+  showInvisibles, blockLabels, linkToSource, linkToVisual, highlightWord, pdfStep, readingGuide, followCaret, toolbar }`
   (`src/shared/view.ts`). Main owns them (the View menu
   shows them); the renderer asks for a change with `setViewSettings` and gets `viewChanged`. Global settings
   `settings: { autosave }` (`src/shared/settings.ts`), shown in the Settings menu, the same way: `setSettings` /

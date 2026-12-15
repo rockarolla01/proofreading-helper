@@ -30,6 +30,8 @@ export interface ViewSettings {
   readingGuide: boolean;
   /** PDF: when the text caret crosses a page anchor, show that page. */
   followCaret: boolean;
+  /** The vertical toolbar at the right of the panes (View → Toolbar). */
+  toolbar: boolean;
 }
 
 export const DEFAULT_VIEW: ViewSettings = {
@@ -44,6 +46,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   pdfStep: DEFAULT_PDF_STEP,
   readingGuide: false,
   followCaret: false,
+  toolbar: true,
 };
 
 export const EPUB_SCALES = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2, 2.5, 3] as const;
@@ -69,7 +72,7 @@ export function scalePatch(v: ViewSettings, key: ScaleKey, step: 1 | -1 | 0): Pi
 /** Ctrl+wheel: one scale step per this many pixels of wheel movement (a mouse notch is about 100). */
 export const WHEEL_STEP_PX = 50;
 
-export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual' | 'highlightWord' | 'readingGuide' | 'followCaret';
+export type ViewToggle = 'showInvisibles' | 'blockLabels' | 'linkToSource' | 'linkToVisual' | 'highlightWord' | 'readingGuide' | 'followCaret' | 'toolbar';
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -84,7 +87,7 @@ export function sanitizeView(raw: unknown, base: ViewSettings = DEFAULT_VIEW): V
   if (raw.layout === 'multi' || raw.layout === 'single') v.layout = raw.layout;
   const step = raw.pdfStep;
   if (typeof step === 'number' && Number.isFinite(step)) v.pdfStep = Math.min(MAX_STEP, Math.max(MIN_STEP, step));
-  for (const k of ['showInvisibles', 'blockLabels', 'linkToSource', 'linkToVisual', 'highlightWord', 'readingGuide', 'followCaret'] as const) {
+  for (const k of ['showInvisibles', 'blockLabels', 'linkToSource', 'linkToVisual', 'highlightWord', 'readingGuide', 'followCaret', 'toolbar'] as const) {
     if (typeof raw[k] === 'boolean') v[k] = raw[k];
   }
   return v;
