@@ -25,6 +25,7 @@ export const CORE_MESSAGES = {
   'edit/no-merge-target': 'no paragraph to merge with',
   'edit/merge-different': 'different kinds of paragraphs — use the source editor',
   'edit/merge-not-adjacent': 'paragraphs are not adjacent — use the source editor',
+  'edit/no-misprint': 'no possible misprint (class {className}) here',
   // Confirmations.
   'confirm/merge-drops': 'Merging drops {attributes} from the second paragraph.',
   // Read-only blocks (§5.1).

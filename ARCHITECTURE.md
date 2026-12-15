@@ -523,6 +523,14 @@ removing italic or bold doesn't depend on it.
 - An operation that would produce an empty element doesn't produce it. Adjacent identical wrappers are **not**
   merged (that would rewrite existing markup). The display text never changes.
 
+**Removing a possible-misprint mark** (*Edit → Remove misprint mark*, toolbar): the tool that made the EPUB may wrap a
+dubious word in an element with a class (`<span class="ocrCheck">`, the project setting of §6.5). The core's
+`unwrapClass` takes that class: every element with it that the selection touches is removed whole, even when the
+selection covers only part of it; with a collapsed caret, the one the caret is in or at the edge of (the left one
+first). A selection may span paragraphs; read-only ones are skipped. A bare `<span class=…>` is unwrapped (content
+kept); any other element only loses the class token (`<i class=…>` stays italic, an `id` stays). Nothing marked there
+is refused. The display text doesn't change, so the selection stays; it is one undo step.
+
 ### 7.4. Escaping
 
 Inserted text is escaped as in §6.3. Pasted content is always taken as **plain text**. Line breaks in pasted text

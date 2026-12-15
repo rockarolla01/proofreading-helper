@@ -15,6 +15,7 @@ export { DEFAULT_NEW_TAGS } from './edit/common.js';
 export { insertText, pastePlainText, type InsertOptions } from './edit/insert.js';
 export { deleteBackward, deleteForward, deleteSelection, type Granularity } from './edit/delete.js';
 export { toggleFormat, isMarked } from './edit/format.js';
+export { unwrapClass } from './edit/unwrap.js';
 export { splitBlock, mergeBlocks } from './edit/split-merge.js';
 export { openDocument, type OpenDocument } from './document.js';
 export * from './pagemap/pagemap.js';
