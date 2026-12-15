@@ -218,6 +218,8 @@ export const ru = {
   'tools.glyph.bold': 'Ж',
   'tools.glyph.blockLabels': '⟨p⟩',
   'tools.glyph.highlightWord': 'аб',
+  'tools.glyph.misprint': 'тко',
+  'tools.glyph.corrected': 'кто',
   'documentList.entry': '{title} — {file}',
   'documentList.nonLinear': '{entry} (вне порядка чтения)',
   'documentList.unsaved': '*{entry}',

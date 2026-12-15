@@ -311,6 +311,29 @@ button.icon {
   block-size: 1em;
   vertical-align: middle;
 }
+.side-toolbar .tool-svg-words {
+  inline-size: 36px;
+  block-size: 32px;
+  vertical-align: middle;
+}
+.side-toolbar .tool-typo {
+  fill: var(--error);
+}
+.side-toolbar .tool-strike {
+  stroke: var(--error);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.side-toolbar .tool-badge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+/* A fixed light red, not the project's misprint colour: the icon means the mark, whatever its colour. */
+.side-toolbar .tool-mark {
+  fill: #fecaca;
+}
 .pane {
   flex-basis: 0;
   min-block-size: 0;
