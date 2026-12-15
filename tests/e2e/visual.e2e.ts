@@ -465,6 +465,12 @@ describe('Phase 4 visual editor (E2E)', () => {
     expect(await editorText()).toBe(base);
     await page.keyboard.press('Control+z');
     expect(await editorText()).toBe(marked);
+    // Ctrl+M does the same.
+    await place('Sir', 1);
+    await page.keyboard.press('Control+m');
+    expect(await editorText()).toBe(base);
+    await page.keyboard.press('Control+z');
+    expect(await editorText()).toBe(marked);
 
     // Edit → Remove misprint mark does the same; with nothing marked it says so.
     await place('Sir', 1);

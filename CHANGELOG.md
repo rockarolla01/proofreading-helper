@@ -7,9 +7,10 @@
   (`ocrCheck` by default). With the caret in or next to a marked word, that mark goes; with a selection, every mark the
   selection touches, also across paragraphs. A bare `<span class="ocrCheck">` is unwrapped (the word stays); any other
   element only loses the class (`<i class="ocrCheck">` stays italic). The selection stays where it was.
+- Shortcut: **Ctrl+M** (in the text pane; any keyboard layout).
 - It is **one undo step**: Undo (Ctrl+Z, menu or toolbar) puts the mark back, Redo removes it again.
 - Nothing marked at the caret or in the selection: the status bar says so and nothing changes.
-- **Tests**: 7 new unit tests (core `unwrapClass`), 1 new E2E test (toolbar, Undo / Redo, Edit menu, nothing marked).
+- **Tests**: 7 new unit tests (core `unwrapClass`), 1 new E2E test (toolbar, Ctrl+M, Undo / Redo, Edit menu, nothing marked).
 
 ## Vertical toolbar (2026-12-15)
 

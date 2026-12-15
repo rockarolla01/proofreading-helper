@@ -504,6 +504,16 @@ export function Workspace({
   useLayoutEffect(() => {
     unmarkMisprintRef.current = unmarkMisprint;
   });
+  // Ctrl+M: in the text pane only (the editor ignores it when it hasn't the selection).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || matchShortcut(e) !== 'unmarkMisprint') return;
+      e.preventDefault();
+      if (!document.querySelector('dialog[open]')) unmarkMisprintRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Editing commands from the Edit and Go menus; PDF commands from the PDF menu.
   useEffect(

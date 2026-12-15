@@ -204,7 +204,7 @@ export const ru = {
   'tools.redo': 'Повторить (Ctrl+Y)',
   'tools.italic': 'Курсив (Ctrl+I)',
   'tools.bold': 'Полужирный (Ctrl+B)',
-  'tools.unmarkMisprint': 'Снять метку возможной опечатки',
+  'tools.unmarkMisprint': 'Снять метку возможной опечатки (Ctrl+M)',
   'tools.addErratum': 'Добавить в список опечаток (Ctrl+E)',
   'tools.errataList': 'Список опечаток (Ctrl+Shift+E)',
   'tools.singleLine': 'Абзацы в одну строку (Ctrl+L)',

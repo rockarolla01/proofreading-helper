@@ -192,7 +192,7 @@ export function menuTemplate(m: MenuModel, h: MenuHandlers): MenuItemConstructor
         { type: 'separator' },
         { label: t.t('menu.edit.italic'), enabled: p, click: () => h.command({ type: 'italic' }), ...shown('CommandOrControl+I') },
         { label: t.t('menu.edit.bold'), enabled: p, click: () => h.command({ type: 'bold' }), ...shown('CommandOrControl+B') },
-        { label: t.t('menu.edit.unmarkMisprint'), enabled: p, click: () => h.command({ type: 'unmarkMisprint' }) },
+        { label: t.t('menu.edit.unmarkMisprint'), enabled: p, click: () => h.command({ type: 'unmarkMisprint' }), ...shown('CommandOrControl+M') },
         { type: 'separator' },
         { label: t.t('menu.edit.addErratum'), enabled: p, click: () => h.command({ type: 'addErratum' }), ...shown('CommandOrControl+E') },
         { label: t.t('menu.edit.errataList'), enabled: p, click: () => h.command({ type: 'errataList' }), ...shown('CommandOrControl+Shift+E') },

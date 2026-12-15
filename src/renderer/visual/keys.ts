@@ -31,6 +31,7 @@ export type Shortcut =
   | 'save'
   | 'saveAll'
   | 'addErratum'
+  | 'unmarkMisprint'
   | 'errataList';
 
 /** The shortcut letter or digit: `e.key` when it is Latin, else the physical key from `e.code`. */
@@ -66,6 +67,8 @@ export function matchShortcut(e: KeyLike): Shortcut | null {
       return 'save';
     case 'e':
       return 'addErratum';
+    case 'm':
+      return 'unmarkMisprint';
     case 'i':
       return 'italic';
     case 'b':

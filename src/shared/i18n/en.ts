@@ -211,7 +211,7 @@ export const en = {
   'tools.redo': 'Redo (Ctrl+Y)',
   'tools.italic': 'Italic (Ctrl+I)',
   'tools.bold': 'Bold (Ctrl+B)',
-  'tools.unmarkMisprint': 'Remove the possible-misprint mark',
+  'tools.unmarkMisprint': 'Remove the possible-misprint mark (Ctrl+M)',
   'tools.addErratum': 'Add to errata list (Ctrl+E)',
   'tools.errataList': 'Errata list (Ctrl+Shift+E)',
   'tools.singleLine': 'Single-line paragraphs (Ctrl+L)',
