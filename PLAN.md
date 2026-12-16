@@ -1,4 +1,4 @@
-# EPUB Proofreading Workbench — Implementation Plan
+# Proofreading Helper — Implementation Plan
 
 Requirements: [`plan_draft.md`](plan_draft.md). Design and editing rules: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 Reference project for fixtures and manual testing: `../lovecraft-selected-letters-epub/lovecraft-selected-letters-1/`.

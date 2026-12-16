@@ -1,4 +1,4 @@
-# EPUB Proofreading Workbench — Project Plan for Claude Code
+# Proofreading Helper — Project Plan for Claude Code
 
 ## 1. Project Overview
 
