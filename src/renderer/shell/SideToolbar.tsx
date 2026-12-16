@@ -29,8 +29,8 @@ const MIRROR = 'matrix(-1 0 0 1 32 0)';
 
 /** Save: a floppy disk, with its shutter and label. Drawn on 20 units and scaled up, its lines kept at 2.25 px. */
 const SaveIcon = () => (
-  <Icon transform="scale(1.6)">
-    <g strokeWidth="1.4">
+  <Icon transform="translate(1.5 1.5) scale(1.45)">
+    <g strokeWidth="1.55">
       <path d="M3.5 2.5h10.5l3.5 3.5v10.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z" />
       <path d="M6 2.5v4.5h7v-4.5" />
       <rect x="10.25" y="3.75" width="1.5" height="2" fill="currentColor" stroke="none" />
@@ -47,11 +47,11 @@ const SettingsIcon = () => (
   </Icon>
 );
 
-/** Undo: an arrow that turns back to the left. */
-const UNDO = 'M11 6.5L5 12.5L11 18.5M5 12.5h15a6.75 6.75 0 0 1 0 13.5H15';
-const UndoIcon = () => <Icon><path d={UNDO} /></Icon>;
+/** Undo: an arrow that turns back to the left; a little heavier than the other lines, and narrower than Save. */
+const UNDO = 'M11.5 6.75L6 12.25L11.5 17.75M6 12.25h13a6.5 6.5 0 0 1 0 13H15';
+const UndoIcon = () => <Icon><path d={UNDO} strokeWidth="2.5" /></Icon>;
 /** Redo: the same, mirrored. */
-const RedoIcon = () => <Icon transform={MIRROR}><path d={UNDO} /></Icon>;
+const RedoIcon = () => <Icon transform={MIRROR}><path d={UNDO} strokeWidth="2.5" /></Icon>;
 
 /**
  * Italic and Bold: the letters in Georgia, which says "type style" better than the UI font, softened by a thin
@@ -110,17 +110,17 @@ function UnmarkMisprintIcon() {
 
 /** Single-line paragraphs: the lines of a wrapped paragraph, merging into one long line. */
 const SingleLineIcon = () => (
-  <Icon transform="scale(1.6)">
+  <Icon transform="translate(2.2 1.95) scale(1.45)">
     <rect x="2" y="2" width="11" height="2.6" rx="1.3" fill="currentColor" stroke="none" />
     <rect x="2" y="6.2" width="7" height="2.6" rx="1.3" fill="currentColor" stroke="none" />
     <path d="M10 9.5v2.5M8.2 10.8L10 12.6L11.8 10.8" strokeWidth="1.4" />
-    <rect x="1" y="14.6" width="18" height="3.2" rx="1.6" fill="currentColor" stroke="none" />
+    <rect x="2" y="14.6" width="15" height="2.8" rx="1.4" fill="currentColor" stroke="none" />
   </Icon>
 );
 
 /** PDF: follow the caret: a page with the caret's line lit, and an arrow up and down beside it. */
 const FollowCaretIcon = () => (
-  <Icon transform="translate(-1.4 0) scale(1.6)">
+  <Icon transform="translate(0.1 1.5) scale(1.45)">
     <rect x="2.5" y="1" width="12" height="18" rx="1.5" fill="#fff" strokeWidth="1.3" />
     <rect x="4.5" y="4" width="8" height="1.6" rx="0.8" fill="currentColor" stroke="none" opacity="0.45" />
     <rect className="tool-lit" x="4" y="8.6" width="9" height="3" rx="1" stroke="none" />
@@ -163,8 +163,8 @@ function HighlightWordIcon() {
 
 /** The reading guide: two lines across a page, with a line of words between them. */
 const ReadingGuideIcon = () => (
-  <Icon transform="scale(1.6)">
-    <path d="M1.5 4h17M1.5 16h17" strokeWidth="1.4" />
+  <Icon transform="translate(1.5 1.5) scale(1.45)">
+    <path d="M1.5 4h17M1.5 16h17" strokeWidth="1.55" />
     <rect x="2.5" y="8.75" width="4.5" height="2.5" rx="1" fill="currentColor" stroke="none" />
     <rect x="8.5" y="8.75" width="3" height="2.5" rx="1" fill="currentColor" stroke="none" />
     <rect x="13" y="8.75" width="4.5" height="2.5" rx="1" fill="currentColor" stroke="none" />
