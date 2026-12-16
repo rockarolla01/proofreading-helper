@@ -1,5 +1,19 @@
 # Changelog
 
+## Redrawn toolbar icons (2026-12-16)
+
+- Every icon of the vertical toolbar is drawn on the same **32 × 32 px box**, centred in its button by what is
+  visible (the letters by their height, not their baseline), so the icons fill the button evenly. The small arrows left
+  too much empty space in the button; the line icons are larger, with 2.25 px lines.
+- **Single-line paragraphs** shows a wrapped paragraph merging into one line; **PDF: follow the caret** shows a page
+  with the caret's line lit and an arrow up and down.
+- **Italic** and **Bold** keep Georgia, with thicker serifs and rounded corners. The other letters (*teh* / *the*,
+  *ab*, *p*) are all in the UI font, semibold; the angle brackets of *Show paragraph tags* are drawn, as the UI font
+  has none.
+- The **+** and list marks of the errata icons stand clear of the word; in *Remove misprint mark* the cross sits
+  right under the mark.
+- The **gear** (*Project settings*) has lighter lines and teeth with gaps between them.
+
 ## Italic / bold for the word or formatting at the caret; a visible mouse pointer (2026-12-15)
 
 - **Italic** / **Bold** (toolbar buttons, Edit menu, Ctrl+I / Ctrl+B) with the caret **inside** italic or bold text,

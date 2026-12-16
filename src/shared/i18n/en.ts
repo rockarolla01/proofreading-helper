@@ -215,7 +215,7 @@ export const en = {
   // Button faces made of letters (Russian Word uses Ж / К).
   'tools.glyph.italic': 'I',
   'tools.glyph.bold': 'B',
-  'tools.glyph.blockLabels': '⟨p⟩',
+  'tools.glyph.blockLabels': 'p',
   'tools.glyph.highlightWord': 'ab',
   'tools.glyph.misprint': 'teh',
   'tools.glyph.corrected': 'the',
