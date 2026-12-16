@@ -207,7 +207,7 @@ export const ru = {
   'tools.projectSettings': 'Настройки проекта (Ctrl+,)',
   'tools.glyph.italic': 'К',
   'tools.glyph.bold': 'Ж',
-  'tools.glyph.blockLabels': '⟨p⟩',
+  'tools.glyph.blockLabels': 'p',
   'tools.glyph.highlightWord': 'аб',
   'tools.glyph.misprint': 'тко',
   'tools.glyph.corrected': 'кто',

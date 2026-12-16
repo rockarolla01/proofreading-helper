@@ -340,29 +340,15 @@ button.icon {
   flex: 1;
   min-block-size: 4px;
 }
-.side-toolbar .glyph-italic {
+/* The icons' 32 px box (SideToolbar.tsx); their letters are in the UI font, semibold, but for Italic and Bold. */
+.side-toolbar .tool-icon {
+  inline-size: 32px;
+  block-size: 32px;
+  font-family: var(--ui);
+  font-weight: 600;
+}
+.side-toolbar .tool-serif {
   font-family: Georgia, 'Times New Roman', serif;
-  font-style: italic;
-}
-.side-toolbar .glyph-bold {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: bold;
-}
-.side-toolbar .glyph-word {
-  padding-inline: 2px;
-  border-radius: 2px;
-  background: #fde68a;
-  font-size: 19px;
-}
-.side-toolbar .tool-svg {
-  inline-size: 1em;
-  block-size: 1em;
-  vertical-align: middle;
-}
-.side-toolbar .tool-svg-words {
-  inline-size: 36px;
-  block-size: 36px;
-  vertical-align: middle;
 }
 .side-toolbar .tool-typo {
   fill: var(--error);
@@ -370,17 +356,16 @@ button.icon {
 .side-toolbar .tool-strike {
   stroke: var(--error);
   stroke-width: 1.5;
-  stroke-linecap: round;
 }
-.side-toolbar .tool-badge {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-}
-/* A fixed light red, not the project's misprint colour: the icon means the mark, whatever its colour. */
+/* Fixed colours, not the project's: the icons mean a misprint mark, a highlighted word and the caret's line. */
 .side-toolbar .tool-mark {
   fill: #fecaca;
+}
+.side-toolbar .tool-highlight {
+  fill: #fde68a;
+}
+.side-toolbar .tool-lit {
+  fill: #f4c542;
 }
 .pane {
   flex-basis: 0;
