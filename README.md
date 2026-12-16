@@ -1,4 +1,4 @@
-# EPUB Proofreading Workbench
+# Proofreading Helper
 
 **#vibeCoded**
 

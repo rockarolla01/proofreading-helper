@@ -1,4 +1,4 @@
-# EPUB Proofreading Workbench — Architecture
+# Proofreading Helper — Architecture
 
 Status: Phases 0–5 done (spike, core library, shell and localization, source editor and save pipeline, visual
 editor, PDF viewer). Requirements: [`plan_draft.md`](plan_draft.md). Phases: [`PLAN.md`](PLAN.md).

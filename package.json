@@ -1,5 +1,5 @@
 {
-  "name": "epub-proofreading-workbench",
+  "name": "proofreading-helper",
   "version": "0.1.0",
   "private": true,
   "description": "Desktop tool for proofreading an EPUB against its scanned PDF",
