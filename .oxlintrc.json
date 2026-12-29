@@ -43,7 +43,6 @@
   "ignorePatterns": [
     "out/**",
     "dist/**",
-    "spike/**",
     "node_modules/**"
   ]
 }

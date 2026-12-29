@@ -3,7 +3,7 @@
 Date: 2026-11-27. Machine: the development PC (Windows 11, 10.0.26300). Electron 45.5.0 (Chromium bundled),
 pdf.js (`pdfjs-dist`) 6.5.438, CodeMirror `@codemirror/state` 6.7.6, Node 26.13.1, electron-builder 26.18.0.
 
-Spike code: `spike/` (throwaway, not production code). How to re-run: see [§6](#6-how-to-re-run). The production
+Spike code: `spike/` (throwaway, not production code; removed from the tree after commit 456fe65; `git checkout 456fe65 -- spike` brings it back). How to re-run: see [§6](#6-how-to-re-run). The production
 viewer was measured again in Phase 5: [§7](#7-phase-5-the-production-viewer-measured-again).
 
 ## Summary
@@ -183,6 +183,8 @@ Evidence:
   off-screen, occlusion tracking disabled. That also keeps test windows off the user's screen.
 
 ## 6. How to re-run
+
+Restore the folder first: `git checkout 456fe65 -- spike`.
 
 ```
 cd spike
