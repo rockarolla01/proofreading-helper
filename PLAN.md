@@ -40,7 +40,7 @@ Each phase ends with a runnable app (from Phase 2 on), passing tests, and a shor
 
 ### Phase 0 — Spike (throwaway, answers the risky questions)
 
-Small Electron app in `spike/` (plain JavaScript, no build step), not kept as production code.
+Small Electron app in `spike/` (plain JavaScript, no build step), not kept as production code (removed after commit 456fe65; still in git history).
 Results: [`docs/spike-results.md`](docs/spike-results.md).
 
 - [x] pdf.js opens the **590 MB** reference PDF with range loading. Measured time to first page, page-change latency
